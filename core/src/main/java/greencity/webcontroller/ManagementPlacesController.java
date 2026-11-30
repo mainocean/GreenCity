@@ -4,12 +4,14 @@ import greencity.annotations.CurrentUserId;
 import greencity.dto.PageableDto;
 import greencity.dto.genericresponse.GenericResponseDto;
 import static greencity.dto.genericresponse.GenericResponseDto.buildGenericResponseDto;
+import static greencity.constant.ManagementConstant.GOOGLE_MAP_API_KEY;
 import greencity.dto.place.AddPlaceDto;
 import greencity.dto.place.AdminPlaceDto;
 import greencity.dto.place.FilterAdminPlaceDto;
 import greencity.dto.place.PlaceUpdateDto;
 import greencity.dto.place.PlaceVO;
 import greencity.dto.specification.SpecificationNameDto;
+import greencity.properties.GoogleProperties;
 import greencity.service.CategoryService;
 import greencity.service.PlaceService;
 import greencity.service.SpecificationService;
@@ -44,6 +46,7 @@ public class ManagementPlacesController {
     private final PlaceService placeService;
     private final CategoryService categoryService;
     private final SpecificationService specificationService;
+    private final GoogleProperties googleProperties;
 
     /**
      * Returns management page with all places.
@@ -75,6 +78,7 @@ public class ManagementPlacesController {
             .map(SpecificationNameDto::getName)
             .collect(Collectors.toList());
         model.addAttribute("discountSpecifications", discountSpecifications);
+        model.addAttribute(GOOGLE_MAP_API_KEY, googleProperties.getGoogleMapApiKey());
         return "core/management_places";
     }
 

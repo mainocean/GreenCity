@@ -140,7 +140,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/error").permitAll()
                 .requestMatchers("/", "/management/", "/management/login").permitAll()
-                .requestMatchers("/actuator/prometheus").permitAll()
+                .requestMatchers("/actuator/health/liveness", "/actuator/health/readiness",
+                    "/actuator/prometheus")
+                .permitAll()
                 .requestMatchers("/management/**",
                     "/actuator/**")
                 .hasAnyRole(ADMIN)

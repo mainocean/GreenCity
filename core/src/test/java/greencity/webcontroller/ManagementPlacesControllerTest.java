@@ -11,6 +11,7 @@ import greencity.dto.place.AdminPlaceDto;
 import greencity.dto.place.PlaceUpdateDto;
 import greencity.dto.specification.SpecificationNameDto;
 import greencity.security.jwt.JwtTool;
+import greencity.properties.GoogleProperties;
 import greencity.service.CategoryService;
 import greencity.service.PlaceService;
 import greencity.service.SpecificationService;
@@ -72,6 +73,9 @@ class ManagementPlacesControllerTest {
     @Mock
     JwtTool jwtTool;
 
+    @Mock
+    private GoogleProperties googleProperties;
+
     @BeforeEach
     void setUp() {
         this.mockMvc = MockMvcBuilders.standaloneSetup(managementPlacesController)
@@ -90,12 +94,14 @@ class ManagementPlacesControllerTest {
             .thenReturn(Collections.singletonList(new CategoryDto("test", "test", null)));
         when(specificationService.findAllSpecificationDto())
             .thenReturn(Collections.singletonList(new SpecificationNameDto()));
+        when(googleProperties.getGoogleMapApiKey()).thenReturn("test-map-key");
 
         this.mockMvc.perform(get("/management/places")
             .param("page", "0")
             .param("size", "1"))
             .andExpect(view().name("core/management_places"))
             .andExpect(model().attribute("pageable", adminPlaceDtoPageableDto))
+            .andExpect(model().attribute("googleMapApiKey", "test-map-key"))
             .andExpect(status().isOk());
 
         verify(placeService).getFilteredPlacesForAdmin(any(), any());
