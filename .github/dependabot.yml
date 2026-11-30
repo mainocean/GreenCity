@@ -1,0 +1,51 @@
+# GC-03: weekly dependency updates into develop, minor/patch grouped per ecosystem.
+version: 2
+
+updates:
+  - package-ecosystem: maven
+    directory: /
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 14 } # supply-chain cooldown for new releases
+    open-pull-requests-limit: 5
+    commit-message: { prefix: "[GC-03] - deps" }
+    groups:
+      maven-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/*"]
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 14 } # supply-chain cooldown for new releases
+    commit-message: { prefix: "[GC-03] - deps" }
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 14 } # supply-chain cooldown for new releases
+    commit-message: { prefix: "[GC-03] - deps" }
+    groups:
+      docker-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: terraform
+    directories: ["/infra/bootstrap", "/infra/envs/*"]
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 14 } # supply-chain cooldown for new releases
+    commit-message: { prefix: "[GC-03] - deps" }
+    groups:
+      tofu-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: helm
+    directory: /greencity-chart
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 14 } # supply-chain cooldown for new releases
+    commit-message: { prefix: "[GC-03] - deps" }
