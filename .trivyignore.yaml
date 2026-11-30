@@ -45,3 +45,18 @@ misconfigurations:
   - id: KSV-0110
     paths: ["greencity-chart/templates/*", "templates/*"]
     statement: Rendering artifact of `helm template` without -n; Argo CD deploys into greencity-dev / greencity-prod.
+  # infra/ (GC-05). Paths are listed twice: the infra workflow scans from infra/,
+  # the ci trivy / fs job scans from the repository root.
+  - id: GCP-0061
+    paths: ["modules/gke/main.tf", "infra/modules/gke/main.tf"]
+    statement: >-
+      The IP-based control-plane endpoint is disabled; access goes only through the
+      DNS-based endpoint, which is authorised by IAM. Authorised networks do not apply.
+  - id: GCP-0074
+    paths: ["modules/network/main.tf", "infra/modules/network/main.tf"]
+    statement: The flagged rule is the explicit deny-all ingress rule, not an allow.
+  - id: GCP-0066
+    paths: ["bootstrap/main.tf", "infra/bootstrap/main.tf"]
+    statement: >-
+      State bucket: OpenTofu encrypts the state client-side with the Cloud KMS key
+      before upload, so a bucket CMEK would only re-encrypt ciphertext.
