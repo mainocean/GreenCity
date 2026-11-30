@@ -17,8 +17,10 @@ concurrency:
 
 env:
   # The runner's Maven 3.9.x is used: the inherited wrapper pinned Maven 3.6.0,
-  # which is too old for Java 21. The GitHub Packages token for
-  # ldm-spring-boot-starter comes from GH_PACKAGES_TOKEN or the job token.
+  # which is too old for Java 21. Maven >= 3.9 reads MAVEN_ARGS from the
+  # environment itself, so scripts call plain `mvn` (no unquoted expansion).
+  # The GitHub Packages token for ldm-spring-boot-starter comes from
+  # GH_PACKAGES_TOKEN or the job token.
   MAVEN_ARGS: -B -ntp -s .mvn/ci-settings.xml
 
 jobs:
@@ -53,7 +55,7 @@ jobs:
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || github.token }}
-        run: mvn ${MAVEN_ARGS} verify
+        run: mvn verify
 
       - name: Test report
         if: ${{ !cancelled() }}
@@ -86,13 +88,15 @@ jobs:
             echo "SONAR_TOKEN or SONAR_PROJECT_KEY not set, skipping SonarCloud."
             exit 0
           fi
-          mvn ${MAVEN_ARGS} -DskipTests sonar:sonar \
+          mvn -DskipTests sonar:sonar \
             -Dsonar.host.url=https://sonarcloud.io \
             -Dsonar.organization="${SONAR_ORGANIZATION}" \
             -Dsonar.projectKey="${SONAR_PROJECT_KEY}"
 
   trivy-fs:
     name: trivy / fs
+    # Runs after the maven job so its ~/.m2 cache exists for Trivy (see below).
+    needs: [maven]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -109,16 +113,33 @@ jobs:
         with:
           persist-credentials: false
 
+      # Trivy resolves pom.xml parents/BOMs from ~/.m2 first and only then from
+      # Maven Central. Restoring the Maven cache (same key as the maven job)
+      # avoids Maven Central rate limits (429 Too Many Requests).
+      - name: Restore Maven cache for Trivy
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
       - name: Install Trivy
         uses: ./.github/actions/install-trivy # zizmor: ignore[self-repository] actionlint 1.7.12 does not know the $/ syntax yet
 
-      - name: Scan repository (vuln, misconfig, secret) to SARIF
+      # One scan, several reports: a single pass keeps remote lookups to a
+      # minimum; SARIF and tables are rendered from the JSON with `trivy convert`.
+      - name: Scan repository (vuln, misconfig, secret)
         run: |
           "${RUNNER_TEMP}/trivy/trivy" fs --quiet --scanners vuln,misconfig,secret \
-            --skip-dirs legacy --format sarif --output trivy-fs.sarif .
+            --skip-dirs legacy --format json --output trivy-fs.json .
+
+      - name: Convert to SARIF
+        if: ${{ !cancelled() && hashFiles('trivy-fs.json') != '' }}
+        run: |
+          "${RUNNER_TEMP}/trivy/trivy" convert --format sarif --output trivy-fs.sarif trivy-fs.json
 
       - name: Upload SARIF
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && hashFiles('trivy-fs.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           sarif_file: trivy-fs.sarif
@@ -126,13 +147,22 @@ jobs:
 
       - name: HIGH findings (warning only)
         run: |
-          "${RUNNER_TEMP}/trivy/trivy" fs --quiet --scanners vuln,misconfig,secret --skip-dirs legacy \
-            --severity HIGH --exit-code 0 --format table . | tee -a "${GITHUB_STEP_SUMMARY}"
+          "${RUNNER_TEMP}/trivy/trivy" convert --severity HIGH --exit-code 0 --format table trivy-fs.json \
+            | tee -a "${GITHUB_STEP_SUMMARY}"
 
+      # Gate: CRITICAL vulnerabilities that have a fix, and any CRITICAL
+      # misconfiguration or secret (same policy as --ignore-unfixed before).
       - name: Gate on CRITICAL
         run: |
-          "${RUNNER_TEMP}/trivy/trivy" fs --quiet --scanners vuln,misconfig,secret --skip-dirs legacy \
-            --severity CRITICAL --ignore-unfixed --exit-code 1 --format table .
+          set -euo pipefail
+          "${RUNNER_TEMP}/trivy/trivy" convert --severity CRITICAL --exit-code 0 --format table trivy-fs.json
+          count="$(jq '[.Results[]? |
+              ((.Vulnerabilities // []) | map(select(.Severity == "CRITICAL" and ((.FixedVersion // "") != "")))),
+              ((.Misconfigurations // []) | map(select(.Severity == "CRITICAL" and .Status == "FAIL"))),
+              ((.Secrets // []) | map(select(.Severity == "CRITICAL")))
+            ] | flatten | length' trivy-fs.json)"
+          echo "Fixable CRITICAL findings: ${count}"
+          test "${count}" -eq 0
 
   docker:
     name: docker / build
