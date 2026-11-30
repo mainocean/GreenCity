@@ -1,0 +1,28 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: reloader
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-20"
+spec:
+  project: platform
+  source:
+    repoURL: https://stakater.github.io/stakater-charts
+    chart: reloader
+    targetRevision: 2.2.20
+    helm:
+      valuesObject:
+        reloader:
+          watchGlobally: true
+          readOnlyRootFileSystem: true
+          deployment:
+            resources:
+              requests: { cpu: 50m, memory: 64Mi }
+              limits: { cpu: 50m, memory: 64Mi }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: reloader
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
