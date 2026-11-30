@@ -1,0 +1,150 @@
+# GC-05: static checks for infra/ on every change, and a read-only `tofu plan`
+# posted to the PR once the plan identity exists.
+name: infra
+
+on:
+  pull_request:
+    paths: ["infra/**", ".trivyignore.yaml", ".github/workflows/infra.yml"]
+  push:
+    branches: [develop, main]
+    paths: ["infra/**", ".trivyignore.yaml", ".github/workflows/infra.yml"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TOFU_VERSION: "1.13.9"
+  TFLINT_VERSION: v0.65.0
+  TRIVY_VERSION: "0.76.2"
+  TRIVY_SHA256: "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"
+
+jobs:
+  static:
+    name: infra / static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up OpenTofu
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+
+      - name: Set up TFLint
+        uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+
+      - name: tofu fmt -check
+        run: tofu -chdir=infra fmt -recursive -check -diff
+
+      - name: tofu validate (bootstrap, envs/dev)
+        run: |
+          set -euo pipefail
+          for stack in infra/bootstrap infra/envs/dev; do
+            tofu -chdir="${stack}" init -backend=false -input=false -lockfile=readonly
+            tofu -chdir="${stack}" validate
+          done
+
+      - name: tflint (google ruleset)
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # rate limit for plugin download only
+        run: |
+          set -euo pipefail
+          cfg="${GITHUB_WORKSPACE}/infra/.tflint.hcl"
+          tflint --chdir=infra/envs/dev --init -c "${cfg}"
+          for dir in infra/bootstrap infra/envs/dev infra/modules/*; do
+            echo "== ${dir}"
+            tflint --chdir="${dir}" -c "${cfg}" --format compact
+          done
+
+      - name: Install Trivy (pinned + checksum)
+        run: |
+          set -euo pipefail
+          tv="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -sSfL -o "${RUNNER_TEMP}/${tv}" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${tv}"
+          echo "${TRIVY_SHA256}  ${RUNNER_TEMP}/${tv}" | sha256sum -c -
+          tar -xzf "${RUNNER_TEMP}/${tv}" -C "${RUNNER_TEMP}" trivy
+
+      - name: trivy config (fails on HIGH and CRITICAL)
+        working-directory: infra
+        run: |
+          "${RUNNER_TEMP}/trivy" config --quiet --ignorefile ../.trivyignore.yaml \
+            --severity HIGH,CRITICAL --exit-code 1 .
+
+  plan:
+    name: infra / plan (dev)
+    # Read-only identity (b); skipped until GC-05 is applied and the variable is set.
+    if: ${{ github.event_name == 'pull_request' && vars.GCP_TOFU_PLAN_SA != '' && github.event.pull_request.head.repo.full_name == github.repository }}
+    needs: static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Authenticate to Google Cloud as the plan identity
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_TOFU_PLAN_SA }}
+
+      - name: Set up OpenTofu
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+
+      - name: tofu plan (no lock, no refresh)
+        id: plan
+        env:
+          TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+          TF_VAR_region: ${{ vars.GCP_REGION }}
+        run: |
+          set -euo pipefail
+          tofu -chdir=infra/envs/dev init -input=false -lockfile=readonly
+          # -refresh=false: the plan identity cannot read secret payloads, by design.
+          tofu -chdir=infra/envs/dev plan -input=false -lock=false -refresh=false -no-color \
+            -out=tfplan > plan.txt 2>&1 || { cat plan.txt; exit 1; }
+          tail -n 3 plan.txt
+
+      - name: Comment plan on the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "### tofu plan (infra/envs/dev)"
+            echo ""
+            echo '```'
+            tail -c 60000 plan.txt
+            echo '```'
+          } > comment.md
+          gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body-file comment.md

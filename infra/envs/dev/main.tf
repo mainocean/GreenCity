@@ -1,0 +1,124 @@
+locals {
+  name          = "${var.prefix}-${var.env}"
+  secret_prefix = "${var.prefix}-${var.env}-"
+  app_namespace = "greencity-${var.env}"
+
+  secret_names = [
+    "datasource-url",
+    "datasource-username",
+    "datasource-password",
+    "jwt-secret-key",
+    "mail-username",
+    "mail-password",
+    "system-email-address",
+    "google-api-key",
+    "google-map-api-key",
+    "open-ai-api-key",
+    "client-address",
+    "greencity-server-address",
+    "greencityuser-server-address",
+    "greencity-ubs-server-address",
+  ]
+}
+
+data "google_project" "this" {}
+
+module "network" {
+  source = "../../modules/network"
+
+  name          = local.name
+  region        = var.region
+  subnet_cidr   = "10.10.0.0/20"
+  pods_cidr     = "10.16.0.0/16"
+  services_cidr = "10.17.0.0/20"
+  psa_address   = "10.20.0.0" # chart values-dev.yaml networkPolicy.cloudSqlCidr
+}
+
+module "gke" {
+  source = "../../modules/gke"
+
+  name                = local.name
+  project_id          = var.project_id
+  region              = var.region
+  zone                = var.zone
+  mode                = var.gke_mode
+  network_id          = module.network.network_id
+  subnet_id           = module.network.subnet_id
+  deletion_protection = var.deletion_protection
+}
+
+module "artifact_registry" {
+  source = "../../modules/artifact_registry"
+
+  region        = var.region
+  repository_id = "greencity"
+}
+
+module "secrets" {
+  source = "../../modules/secrets"
+
+  prefix = local.secret_prefix
+  region = var.region
+  names  = local.secret_names
+}
+
+module "cloudsql" {
+  source = "../../modules/cloudsql"
+
+  name                = "${local.name}-pg"
+  region              = var.region
+  network_id          = module.network.network_id
+  psa_connection      = module.network.psa_connection
+  tier                = var.sql_tier
+  deletion_protection = var.deletion_protection
+  password_version    = var.db_password_version
+  secret_ids = {
+    url      = module.secrets.ids["datasource-url"]
+    username = module.secrets.ids["datasource-username"]
+    password = module.secrets.ids["datasource-password"]
+  }
+}
+
+module "backups" {
+  source = "../../modules/storage"
+
+  name   = "${local.name}-db-backups"
+  region = var.region
+}
+
+module "iam" {
+  source = "../../modules/iam"
+
+  project_id                   = var.project_id
+  project_number               = data.google_project.this.number
+  prefix                       = var.prefix
+  manage_shared                = var.manage_shared
+  artifact_registry_repository = module.artifact_registry.id
+  state_bucket                 = "${var.project_id}-tofu-state"
+  state_kms_key_id             = "projects/${var.project_id}/locations/${var.region}/keyRings/${var.prefix}-tofu/cryptoKeys/tofu-state"
+  workload_pool                = module.gke.workload_pool
+  eso_secret_ids               = module.secrets.ids
+  app_namespace                = local.app_namespace
+  backup_bucket                = module.backups.name
+}
+
+module "maps_keys" {
+  source = "../../modules/apikeys"
+  count  = var.manage_maps_keys ? 1 : 0
+
+  prefix            = local.name
+  nat_ip            = module.network.nat_ip
+  browser_referrers = var.maps_browser_referrers
+  secret_ids = {
+    backend = module.secrets.ids["google-api-key"]
+    browser = module.secrets.ids["google-map-api-key"]
+  }
+}
+
+module "certificate" {
+  source = "../../modules/certificate"
+  count  = var.hostname == "" ? 0 : 1
+
+  prefix   = local.name
+  hostname = var.hostname
+}
