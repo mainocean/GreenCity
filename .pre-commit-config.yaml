@@ -1,0 +1,85 @@
+# pre-commit hooks for mainocean/greencity (GC-09: secret leak prevention).
+# Install once per clone:   pipx install pre-commit && pre-commit install
+# Run on everything:        pre-commit run --all-files
+# Revisions are pinned to commit SHAs (supply-chain safety). Update with
+# (check that gitleaks is not downgraded, its latest tag is not on main):
+#   pre-commit autoupdate --freeze
+# See docs/security/secret-leak-prevention.md
+minimum_pre_commit_version: "3.2.0"
+default_stages: [pre-commit]
+# Upstream pipelines kept verbatim for reference (GC-03); never reformat them.
+exclude: ^legacy/
+
+repos:
+  # --- Secrets ---------------------------------------------------------------
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # frozen: v8.30.1
+    hooks:
+      # Scans only staged changes; uses .gitleaks.toml from the repo root.
+      - id: gitleaks
+
+  # --- Generic hygiene + extra secret / blob guards -------------------------
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
+    hooks:
+      - id: detect-private-key
+      - id: check-added-large-files
+        args: [--maxkb=500]
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+        # Helm templates are Go templates, not plain YAML.
+        exclude: ^greencity-chart/templates/
+      - id: check-json
+      - id: check-xml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: mixed-line-ending
+        args: [--fix=lf]
+        exclude: \.cmd$
+      # Git Flow: no direct commits to long-lived branches; work in feature/*.
+      - id: no-commit-to-branch
+        args: [--branch, main, --branch, master, --branch, develop, --branch, dev]
+
+  # --- Dockerfile lint (pip wheel, no Docker or system binary needed) -------
+  - repo: https://github.com/AleksaC/hadolint-py
+    rev: 6e7504451511eaeb62a3e7f14d63b0296cbf86eb  # frozen: v2.15.1
+    hooks:
+      - id: hadolint
+
+  # --- GitHub Actions workflow lint -----------------------------------------
+  - repo: https://github.com/rhysd/actionlint
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca  # frozen: v1.7.12
+    hooks:
+      - id: actionlint
+
+  # --- GitHub Actions security audit ----------------------------------------
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: 06a39750ec31860bb44f2acf67182c40016cd1e7  # frozen: v1.32.0
+    hooks:
+      - id: zizmor
+
+  # --- IaC and Helm (local binaries; install commands in docs/security/) ----
+  # There are no official SHA-pinnable pre-commit hooks for OpenTofu, so these
+  # call the tools from PATH. They only run when matching files are staged.
+  - repo: local
+    hooks:
+      - id: tofu-fmt
+        name: tofu fmt
+        entry: tofu fmt -check -diff
+        language: system
+        files: \.(tf|tofu|tfvars)$
+      - id: tflint
+        name: tflint
+        entry: scripts/ci/tflint-changed.sh
+        language: script
+        files: ^infra/.*\.tf$
+        require_serial: true
+      - id: helm-lint
+        name: helm lint
+        entry: helm lint --strict greencity-chart -f greencity-chart/ci/lint-values.yaml
+        language: system
+        files: ^greencity-chart/
+        pass_filenames: false

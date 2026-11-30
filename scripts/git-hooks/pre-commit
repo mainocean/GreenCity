@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Global pre-commit hook: block secrets in EVERY repository on this machine.
+#
+# Install (once per machine):
+#   mkdir -p ~/.config/git/hooks
+#   cp scripts/git-hooks/pre-commit ~/.config/git/hooks/pre-commit
+#   chmod +x ~/.config/git/hooks/pre-commit
+#   git config --global core.hooksPath ~/.config/git/hooks
+#
+# core.hooksPath makes Git ignore each repo's .git/hooks, so this script
+# chains to the repo-local hook (e.g. the one `pre-commit install` writes).
+# Emergency bypass for a single commit (think twice): SKIP_GLOBAL_GITLEAKS=1
+set -euo pipefail
+
+if [ "${SKIP_GLOBAL_GITLEAKS:-0}" != "1" ]; then
+  if ! command -v gitleaks >/dev/null 2>&1; then
+    echo "global pre-commit: gitleaks not found in PATH; refusing to commit." >&2
+    echo "Install: https://github.com/gitleaks/gitleaks#installing (or set SKIP_GLOBAL_GITLEAKS=1)" >&2
+    exit 1
+  fi
+  repo_root="$(git rev-parse --show-toplevel)"
+  config_args=()
+  if [ -f "${repo_root}/.gitleaks.toml" ]; then
+    config_args=(--config "${repo_root}/.gitleaks.toml")
+  fi
+  gitleaks git --pre-commit --staged --redact --no-banner ${config_args[@]+"${config_args[@]}"} "${repo_root}"
+fi
+
+# Chain to the repository's own hook, if any.
+local_hook="$(git rev-parse --git-path hooks/pre-commit)"
+if [ -x "${local_hook}" ] && [ "$(realpath "${local_hook}")" != "$(realpath "$0")" ]; then
+  exec "${local_hook}" "$@"
+fi
