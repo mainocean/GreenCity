@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: greencity-dev
+  namespace: argocd
+spec:
+  project: greencity
+  source:
+    repoURL: https://github.com/mainocean/GreenCity.git
+    targetRevision: develop
+    path: greencity-chart
+    helm:
+      releaseName: greencity
+      valueFiles: [values-dev.yaml]
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: greencity-dev
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: latest
+        image-verification: enforced

@@ -1,0 +1,23 @@
+# App of apps. Apply once after installing Argo CD:
+#   kubectl apply -n argocd -f deploy/argocd/root.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/mainocean/GreenCity.git
+    targetRevision: develop
+    path: deploy/argocd
+    directory:
+      recurse: true
+      exclude: "{install/*,root.yaml}"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

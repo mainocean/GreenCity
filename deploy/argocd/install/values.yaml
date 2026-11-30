@@ -1,0 +1,58 @@
+# Argo CD Helm values (chart argo-cd 10.18.0, Argo CD v3.6.1). GC-07.
+# Install once by hand, then Argo CD manages everything else from Git:
+#   helm install argocd argo/argo-cd -n argocd --create-namespace --version 10.18.0 -f deploy/argocd/install/values.yaml
+global:
+  domain: argocd.internal # not exposed; reach the UI with kubectl port-forward or IAP
+
+configs:
+  params:
+    # TLS terminates in argocd-server; the UI is never published through the Gateway.
+    server.insecure: false
+  cm:
+    # Disable the built-in admin once SSO works (see docs/gitops.md).
+    admin.enabled: "true"
+    exec.enabled: "false"
+    users.anonymous.enabled: "false"
+    statusbadge.enabled: "false"
+    # GitHub SSO example (fill in after creating a GitHub OAuth app):
+    # dex.config: |
+    #   connectors:
+    #     - type: github
+    #       id: github
+    #       name: GitHub
+    #       config:
+    #         clientID: <client-id>
+    #         clientSecret: $dex.github.clientSecret
+    #         orgs: []
+  rbac:
+    policy.default: role:readonly
+    # policy.csv: |
+    #   g, mainocean, role:admin
+  repositories:
+    greencity:
+      type: git
+      url: https://github.com/mainocean/GreenCity.git
+      # public repository, read-only, no credentials stored
+
+server:
+  service:
+    type: ClusterIP
+
+dex:
+  enabled: false # enable together with dex.config
+
+notifications:
+  enabled: false
+
+applicationSet:
+  replicas: 1
+
+# Autopilot bills by requests; keep them explicit and small.
+controller:
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: 250m, memory: 512Mi }
+repoServer:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 100m, memory: 256Mi }

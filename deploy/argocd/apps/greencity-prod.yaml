@@ -1,0 +1,26 @@
+# Prod: manual sync only. Promotion = PR into main that bumps the digest in
+# greencity-chart/values-prod.yaml, then press Sync in Argo CD.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: greencity-prod
+  namespace: argocd
+spec:
+  project: greencity
+  source:
+    repoURL: https://github.com/mainocean/GreenCity.git
+    targetRevision: main
+    path: greencity-chart
+    helm:
+      releaseName: greencity
+      valueFiles: [values-prod.yaml]
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: greencity-prod
+  syncPolicy:
+    syncOptions: [CreateNamespace=true]
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: latest
+        image-verification: enforced

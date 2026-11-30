@@ -1,0 +1,56 @@
+# Only images from our Artifact Registry, signed keyless by our CI workflow on
+# develop or main, may run in namespaces labelled image-verification=enforced
+# (greencity-dev, greencity-prod; set by Argo CD managedNamespaceMetadata).
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: greencity-verify-images
+  annotations:
+    policies.kyverno.io/title: Verify GreenCity image signatures
+    policies.kyverno.io/description: >-
+      Rejects pods whose images are not from the greencity Artifact Registry
+      repository or lack a cosign keyless signature from mainocean/GreenCity CI.
+spec:
+  validationFailureAction: Enforce
+  background: false
+  webhookTimeoutSeconds: 30
+  rules:
+    - name: only-our-registry
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaceSelector:
+                matchLabels:
+                  image-verification: enforced
+      validate:
+        message: "Images must come from europe-central2-docker.pkg.dev/greencity-devsecops/greencity."
+        pattern:
+          spec:
+            containers:
+              - image: "europe-central2-docker.pkg.dev/greencity-devsecops/greencity/*"
+            =(initContainers):
+              - image: "europe-central2-docker.pkg.dev/greencity-devsecops/greencity/*"
+    - name: signed-by-our-ci
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaceSelector:
+                matchLabels:
+                  image-verification: enforced
+      verifyImages:
+        - imageReferences:
+            - "europe-central2-docker.pkg.dev/greencity-devsecops/greencity/*"
+          mutateDigest: true
+          verifyDigest: true
+          required: true
+          imageRegistryCredentials:
+            providers: [google]
+          attestors:
+            - entries:
+                - keyless:
+                    issuer: https://token.actions.githubusercontent.com
+                    subjectRegExp: '^https://github\.com/mainocean/GreenCity/\.github/workflows/ci\.yml@refs/heads/(develop|main)$'
+                    rekor:
+                      url: https://rekor.sigstore.dev
