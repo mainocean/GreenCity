@@ -89,10 +89,8 @@
 
         <!-- google services -->
         <google.maps.services.version>2.2.0</google.maps.services.version>
-        <google.cloud.storage.version>2.58.1</google.cloud.storage.version>
+        <google.cloud.libraries.bom.version>26.93.0</google.cloud.libraries.bom.version>
 
-        <!-- azure services -->
-        <azure.storage.blob.version>12.31.3</azure.storage.blob.version>
 
         <!-- spreadsheets (excel, etc.) -->
         <apache.poi.version>5.4.1</apache.poi.version>
@@ -120,7 +118,6 @@
         <hibernate.jpamodelgen.version>6.6.32.Final</hibernate.jpamodelgen.version>
 
         <!-- plugins -->
-        <azure.webapp.maven.plugin.version>2.14.1</azure.webapp.maven.plugin.version>
         <maven.surefire.plugin.version>3.5.4</maven.surefire.plugin.version>
         <checkstyle.maven.plugin.version>3.6.0</checkstyle.maven.plugin.version>
         <formatter.maven.plugin.version>2.29.0</formatter.maven.plugin.version>
@@ -136,6 +133,14 @@
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
                 <version>${spring.cloud.version}</version>
+                <scope>import</scope>
+                <type>pom</type>
+            </dependency>
+            <!-- Google Cloud client versions (google-cloud-storage for DB backups, GC-06) -->
+            <dependency>
+                <groupId>com.google.cloud</groupId>
+                <artifactId>libraries-bom</artifactId>
+                <version>${google.cloud.libraries.bom.version}</version>
                 <scope>import</scope>
                 <type>pom</type>
             </dependency>

@@ -266,8 +266,10 @@ public class ErrorMessage {
     public static final String WEBCLIENT_RESPONSE_TIMEOUT_NOT_SET = "webclient response timeout not set.";
     public static final String CLIENT_ADDRESS_NOT_SET = "client address not set.";
     public static final String SYSTEM_EMAIL_ADDRESS_NOT_SET = "system email address not set.";
-    public static final String AZURE_CONNECTION_STRING_NOT_SET = "azure connection string not set.";
-    public static final String AZURE_CONTAINER_NAME_NOT_SET = "azure container name not set.";
+    public static final String BACKUP_BUCKET_NOT_SET =
+        "backup bucket not set (greencity.backup.gcs.bucket) while backups are enabled.";
+    public static final String BACKUP_DISABLED = "database backups are disabled (greencity.backup.enabled=false).";
+    public static final String BACKUP_FAILED = "database backup failed.";
     public static final String ACCESS_TOKEN_NOT_SET = "access token key not set.";
     public static final String JWT_ACCESS_TOKEN_EXPIRATION_NOT_SET = "jwt access token expiration not set.";
     public static final String OPENAI_TOKEN_KEY_NOT_SET = "openai token key not set.";
