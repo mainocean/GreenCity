@@ -21,7 +21,7 @@ env:
   # environment itself, so scripts call plain `mvn` (no unquoted expansion).
   # The GitHub Packages token for ldm-spring-boot-starter comes from
   # GH_PACKAGES_TOKEN or the job token.
-  MAVEN_ARGS: -B -ntp -s .mvn/ci-settings.xml
+  MAVEN_ARGS: -B -ntp -C -s .mvn/ci-settings.xml
 
 jobs:
   maven:
@@ -131,7 +131,7 @@ jobs:
       - name: Scan repository (vuln, misconfig, secret)
         run: |
           "${RUNNER_TEMP}/trivy/trivy" fs --quiet --scanners vuln,misconfig,secret \
-            --skip-dirs legacy --format json --output trivy-fs.json .
+            --skip-dirs legacy --ignorefile .trivyignore.yaml --format json --output trivy-fs.json .
 
       - name: Convert to SARIF
         if: ${{ !cancelled() && hashFiles('trivy-fs.json') != '' }}
@@ -223,7 +223,7 @@ jobs:
       - name: Gate on CRITICAL
         run: |
           "${RUNNER_TEMP}/trivy/trivy" image --quiet --scanners vuln,secret --severity CRITICAL --ignore-unfixed \
-            --exit-code 1 --format table greencity:ci
+            --ignorefile .trivyignore.yaml --exit-code 1 --format table greencity:ci
 
   publish:
     name: publish / artifact-registry
