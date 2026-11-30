@@ -40,7 +40,10 @@
         <spring.cloud.version>2025.0.0</spring.cloud.version>
 
         <!-- templating -->
-        <thymeleaf.spring6.version>3.1.3.RELEASE</thymeleaf.spring6.version>
+        <!-- thymeleaf.version overrides the Spring Boot managed core so it matches
+             thymeleaf-spring6 (CVE-2026-40477, CVE-2026-40478, CVE-2026-41901) -->
+        <thymeleaf.version>3.1.5.RELEASE</thymeleaf.version>
+        <thymeleaf.spring6.version>3.1.5.RELEASE</thymeleaf.spring6.version>
         <thymeleaf.extras.version>3.0.4.RELEASE</thymeleaf.extras.version>
         <!-- /spring -->
 
@@ -51,7 +54,8 @@
 
         <!-- server -->
         <jakarta.servlet.api.version>6.1.0</jakarta.servlet.api.version>
-        <tomcat.version>11.0.12</tomcat.version>
+        <!-- 11.0.25: fixes critical CVEs reported by Trivy in 11.0.12 (GC-03 gate) -->
+        <tomcat.version>11.0.25</tomcat.version>
         <!-- /http -->
 
         <!-- commons -->
