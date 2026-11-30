@@ -477,7 +477,7 @@
 </style>
 
 <script defer
-        src="https://maps.googleapis.com/maps/api/js?key=AIzaSyB3xs7Kczo46LFcQRFKPMdrE0lU4qsR_S4&callback=initMap">
+        th:src="'https://maps.googleapis.com/maps/api/js?key=' + ${googleMapApiKey} + '&callback=initMap'">
 </script>
 <script th:inline="javascript">
     const messages = {
