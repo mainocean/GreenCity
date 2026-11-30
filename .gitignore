@@ -34,3 +34,20 @@ src/main/resources/static/
 src/main/resources/application.properties
 **/.DS_Store
 .env.local
+
+### Secrets and infra state (GC-09) ###
+.env*
+!.env.example
+*-key.json
+*credentials*.json
+service-account*.json
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform/
+kubeconfig*
+*.kubeconfig
+.claude/gc/
+gitleaks-*.json
+trivy-*.sarif

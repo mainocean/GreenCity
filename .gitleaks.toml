@@ -1,0 +1,48 @@
+# Gitleaks configuration for mainocean/greencity (GC-09).
+# Docs: https://github.com/gitleaks/gitleaks#configuration
+#
+# Policy:
+#   * Start from the full upstream default rule set.
+#   * Add rules for secrets this stack actually uses (Google Maps / Azure),
+#     where the default rules have gaps.
+#   * Do NOT add broad path or regex allowlists here. Accepted historical
+#     findings go to .gitleaksignore by fingerprint only, after review.
+
+title = "greencity gitleaks config"
+
+[extend]
+useDefault = true
+
+# The default `gcp-api-key` rule requires a quote/space/EOL after the key, so
+# it misses keys embedded in URLs such as `.../maps/api/js?key=AIza...&callback=`.
+[[rules]]
+id = "google-api-key-any-context"
+description = "Google API key (AIza...) in any context, e.g. inside a URL query string"
+regex = '''\b(AIza[0-9A-Za-z_\-]{35})(?:[^0-9A-Za-z_\-]|$)'''
+secretGroup = 1
+keywords = ["aiza"]
+
+# Azure Storage account key / connection string (Blob Storage for backups).
+[[rules]]
+id = "azure-storage-account-key"
+description = "Azure Storage account key in a connection string"
+regex = '''(?i)AccountKey=([A-Za-z0-9+/]{86}==)'''
+secretGroup = 1
+keywords = ["accountkey="]
+
+# Azure SAS token signature.
+[[rules]]
+id = "azure-sas-token"
+description = "Azure Shared Access Signature (sig=) with signed permissions"
+regex = '''(?i)[?&]sv=\d{4}-\d{2}-\d{2}&[^\s"']*?sig=([A-Za-z0-9%+/=]{40,})'''
+secretGroup = 1
+keywords = ["sig="]
+
+# GCP service-account key file (JSON). Such a file (greencity-google.json)
+# once landed in upstream history. In our own GCP project key creation is
+# disabled (GC-05), so any match here is either history or a real incident.
+[[rules]]
+id = "gcp-service-account-key-json"
+description = "GCP service account key file (JSON with private_key)"
+regex = '''"private_key"\s*:\s*"-----BEGIN (?:RSA )?PRIVATE KEY-----'''
+keywords = ["private_key"]
