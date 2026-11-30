@@ -1,4 +1,19 @@
 <settings>
+  <!--
+    CI / Docker build settings (GC-03).
+    Maven Central rate-limits shared GitHub runner IPs (HTTP 429), so "central"
+    is read through Google's Cloud Storage mirror of Maven Central. Only
+    "central" is mirrored; the GitHub Packages repository (id "github") is not.
+    Checksums are verified strictly (-C in MAVEN_ARGS / the Dockerfile).
+  -->
+  <mirrors>
+    <mirror>
+      <id>google-maven-central</id>
+      <name>Google Cloud Storage mirror of Maven Central</name>
+      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+      <mirrorOf>central</mirrorOf>
+    </mirror>
+  </mirrors>
   <servers>
     <server>
       <id>github</id>

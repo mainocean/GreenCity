@@ -21,7 +21,7 @@ env:
   # environment itself, so scripts call plain `mvn` (no unquoted expansion).
   # The GitHub Packages token for ldm-spring-boot-starter comes from
   # GH_PACKAGES_TOKEN or the job token.
-  MAVEN_ARGS: -B -ntp -s .mvn/ci-settings.xml
+  MAVEN_ARGS: -B -ntp -C -s .mvn/ci-settings.xml
 
 jobs:
   maven:

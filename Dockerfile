@@ -6,7 +6,7 @@ COPY . .
 RUN --mount=type=cache,target=/root/.m2 \
     --mount=type=secret,id=gh_token,required=true \
     GITHUB_ACTOR=docker GITHUB_TOKEN="$(cat /run/secrets/gh_token)" \
-    mvn -B -q -s .mvn/ci-settings.xml -DskipTests package
+    mvn -B -q -C -s .mvn/ci-settings.xml -DskipTests package
 
 # ---- runtime ----
 FROM eclipse-temurin:21-jre
