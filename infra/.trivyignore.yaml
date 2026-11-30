@@ -1,0 +1,10 @@
+# Reviewed Trivy exceptions for infra/ (used by .github/workflows/infra.yml).
+misconfigurations:
+  - id: GCP-0061
+    paths: ["modules/gke/main.tf", "infra/modules/gke/main.tf"]
+    statement: >-
+      The IP-based control-plane endpoint is disabled; access goes only through the
+      DNS-based endpoint, which is authorised by IAM. Authorised networks do not apply.
+  - id: GCP-0074
+    paths: ["modules/network/main.tf", "infra/modules/network/main.tf"]
+    statement: The flagged rule is the explicit deny-all ingress rule, not an allow.

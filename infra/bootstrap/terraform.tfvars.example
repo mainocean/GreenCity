@@ -1,0 +1,10 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+project_id   = "greencity-devsecops"
+region       = "europe-central2"
+admin_member = "user:<course-account>@gmail.com"
+# Organization number from: gcloud projects get-ancestors greencity-devsecops --configuration=greencity
+org_id = ""
+# Budget greencity-10usd already exists (created by hand on 28.11). Leave empty,
+# or set the billing account and import the existing budget instead of creating a second one.
+billing_account = ""
+budget_emails   = []

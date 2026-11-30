@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+project_id = "greencity-devsecops"
+region     = "europe-central2"
+zone       = "europe-central2-a"
+gke_mode   = "autopilot" # or "standard" for the cheapest single-node setup
+# hostname               = "dev.greencity.example.com"
+# manage_maps_keys       = true
+# maps_browser_referrers = ["https://dev.greencity.example.com/*"]
