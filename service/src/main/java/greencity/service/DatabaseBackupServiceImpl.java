@@ -1,22 +1,23 @@
 package greencity.service;
 
-import com.azure.storage.blob.BlobClient;
-import com.azure.storage.blob.BlobClientBuilder;
+import com.google.cloud.storage.BlobId;
+import com.google.cloud.storage.BlobInfo;
+import com.google.cloud.storage.Storage;
 import greencity.constant.ErrorMessage;
 import greencity.entity.DataBaseBackUpFiles;
 import greencity.exception.exceptions.BadRequestException;
 import greencity.exception.exceptions.NotFoundException;
-import greencity.properties.AzureProperties;
+import greencity.properties.BackupStorageProperties;
 import greencity.repository.DataBaseBackUpFilesRepo;
 import java.io.BufferedReader;
-import java.io.BufferedWriter;
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
+import java.io.OutputStream;
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -25,21 +26,30 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.zip.GZIPOutputStream;
 import lombok.AllArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
- * Service implementation for handling database backup operations.
+ * Service implementation for handling database backup operations. Dumps are
+ * gzipped and stored in Google Cloud Storage; the database keeps the object
+ * name, and readers get short-lived V4 signed URLs instead of public links.
  */
 @Service
 @Slf4j
 @RequiredArgsConstructor
 public class DatabaseBackupServiceImpl implements DataBaseBackUpService {
+    private static final DateTimeFormatter OBJECT_TIME_FORMAT =
+        DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC);
+
     private final DataBaseBackUpFilesRepo dataBaseBackUpFilesRepo;
-    private final AzureProperties azureProperties;
+    private final BackupStorageProperties backupStorageProperties;
+    private final ObjectProvider<Storage> storageProvider;
+    private final Clock clock = Clock.systemUTC();
 
     @Value("${spring.datasource.url}")
     private String datasourceUrl;
@@ -60,6 +70,7 @@ public class DatabaseBackupServiceImpl implements DataBaseBackUpService {
      */
     @Override
     public void backupDatabase() {
+        Storage storage = requireStorage();
         DatabaseDetails dbDetails = extractDatabaseDetails(datasourceUrl);
 
         ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
@@ -87,10 +98,11 @@ public class DatabaseBackupServiceImpl implements DataBaseBackUpService {
             }
 
             if (exitCode == 0) {
-                uploadToAzureBlobStorage(byteArrayOutputStream);
+                uploadBackup(storage, byteArrayOutputStream.toByteArray());
                 log.info("Backup completed successfully");
             } else {
-                log.error("Backup failed");
+                log.error("Backup failed, pg_dump exit code {}", exitCode);
+                throw new BadRequestException(ErrorMessage.BACKUP_FAILED);
             }
         } catch (IOException | InterruptedException e) {
             log.error("Error during backup process", e);
@@ -107,15 +119,18 @@ public class DatabaseBackupServiceImpl implements DataBaseBackUpService {
             throw new BadRequestException(ErrorMessage.INVALID_TIME_RANGE);
         }
 
-        List<String> urls = dataBaseBackUpFilesRepo.findAllByCreatedAtBetween(start, end)
+        List<String> objectNames = dataBaseBackUpFilesRepo.findAllByCreatedAtBetween(start, end)
             .stream()
             .map(DataBaseBackUpFiles::getUrl)
             .collect(Collectors.toList());
 
-        if (urls.isEmpty()) {
+        if (objectNames.isEmpty()) {
             throw new NotFoundException(ErrorMessage.NOT_FOUND_IN_CURRENT_TIME_RANGE);
         }
-        return urls;
+        Storage storage = requireStorage();
+        return objectNames.stream()
+            .map(objectName -> toDownloadUrl(storage, objectName))
+            .collect(Collectors.toList());
     }
 
     private DatabaseDetails extractDatabaseDetails(String url) {
@@ -135,14 +150,9 @@ public class DatabaseBackupServiceImpl implements DataBaseBackUpService {
         return new DatabaseDetails(host, port, dbName);
     }
 
-    private void readProcessOutput(InputStream inputStream, ByteArrayOutputStream outputStream) {
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream));
-            BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                writer.write(line);
-                writer.newLine();
-            }
+    private void readProcessOutput(InputStream inputStream, OutputStream outputStream) {
+        try (InputStream in = inputStream) {
+            in.transferTo(outputStream);
         } catch (IOException e) {
             log.error("Error reading process output", e);
         }
@@ -159,28 +169,56 @@ public class DatabaseBackupServiceImpl implements DataBaseBackUpService {
         }
     }
 
-    private void uploadToAzureBlobStorage(ByteArrayOutputStream byteArrayOutputStream) {
-        byte[] backupData = byteArrayOutputStream.toByteArray();
-        try (InputStream inputStream = new ByteArrayInputStream(backupData)) {
-            BlobClient blobClient = new BlobClientBuilder()
-                .connectionString(azureProperties.getAzureConnectionString())
-                .containerName(azureProperties.getAzureContainerName())
-                .blobName("backup-" + LocalDateTime.now().format(DateTimeFormatter.ISO_DATE) + ".sql")
-                .buildClient();
-
-            blobClient.upload(inputStream, backupData.length, true);
-
-            saveBackUpToDB(blobClient.getBlobUrl());
-
-            log.info("Backup uploaded to Azure Blob Storage successfully");
-        } catch (IOException e) {
-            log.error("Error uploading backup to Azure Blob Storage", e);
-        }
+    /**
+     * Gzips the dump, uploads it to the backup bucket and records the object name.
+     *
+     * @param storage GCS client
+     * @param sqlDump plain SQL produced by pg_dump
+     * @return object name in the bucket
+     */
+    String uploadBackup(Storage storage, byte[] sqlDump) {
+        String objectName = backupStorageProperties.getPrefix() + "backup-"
+            + OBJECT_TIME_FORMAT.format(clock.instant()) + ".sql.gz";
+        BlobInfo blobInfo = BlobInfo.newBuilder(BlobId.of(backupStorageProperties.getBucket(), objectName))
+            .setContentType("application/gzip")
+            .build();
+        storage.create(blobInfo, gzip(sqlDump), Storage.BlobTargetOption.doesNotExist());
+        saveBackUpToDB(objectName);
+        log.info("Backup uploaded to gs://{}/{}", blobInfo.getBucket(), objectName);
+        return objectName;
     }
 
-    private void saveBackUpToDB(String url) {
+    private String toDownloadUrl(Storage storage, String objectName) {
+        // Rows written before GC-06 hold full Azure URLs; return them unchanged.
+        if (objectName.startsWith("http://") || objectName.startsWith("https://")) {
+            return objectName;
+        }
+        BlobInfo blobInfo = BlobInfo.newBuilder(BlobId.of(backupStorageProperties.getBucket(), objectName)).build();
+        return storage.signUrl(blobInfo, backupStorageProperties.getSignedUrlMinutes(), TimeUnit.MINUTES,
+            Storage.SignUrlOption.withV4Signature()).toString();
+    }
+
+    private Storage requireStorage() {
+        Storage storage = backupStorageProperties.isEnabled() ? storageProvider.getIfAvailable() : null;
+        if (storage == null) {
+            throw new BadRequestException(ErrorMessage.BACKUP_DISABLED);
+        }
+        return storage;
+    }
+
+    private static byte[] gzip(byte[] data) {
+        ByteArrayOutputStream compressed = new ByteArrayOutputStream();
+        try (GZIPOutputStream gzipOutputStream = new GZIPOutputStream(compressed)) {
+            gzipOutputStream.write(data);
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot gzip backup", e);
+        }
+        return compressed.toByteArray();
+    }
+
+    private void saveBackUpToDB(String objectName) {
         DataBaseBackUpFiles backUp = DataBaseBackUpFiles.builder()
-            .url(url)
+            .url(objectName)
             .createdAt(LocalDateTime.now())
             .build();
         DataBaseBackUpFiles saved = dataBaseBackUpFilesRepo.save(backUp);
