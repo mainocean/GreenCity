@@ -1,0 +1,30 @@
+# Dev environment (auto-synced by Argo CD, GC-07). The promotion workflow
+# rewrites image.digest on every successful build of develop.
+image:
+  repository: europe-central2-docker.pkg.dev/greencity-devsecops/greencity/app
+  digest: ""
+  tag: ""
+
+replicaCount: 1
+
+serviceAccount:
+  gcpServiceAccount: gc-app@greencity-devsecops.iam.gserviceaccount.com
+
+config:
+  # CORS / WebSocket origins (overrides the upstream list with localhost).
+  SPRING_MESSAGING_STOMP_WEBSOCKET_ALLOWED_ORIGINS: "https://dev.greencity.example.com,http://localhost:4200"
+  LOGGING_LEVEL_ROOT: INFO
+  GREENCITY_BACKUP_ENABLED: "true"
+  GREENCITY_BACKUP_GCS_BUCKET: gc-dev-db-backups
+
+externalSecret:
+  remoteKeyPrefix: "gc-dev-"
+
+gateway:
+  enabled: true
+  hostnames:
+    - dev.greencity.example.com
+  certificateMap: gc-dev-certmap
+
+networkPolicy:
+  cloudSqlCidr: 10.20.0.0/16

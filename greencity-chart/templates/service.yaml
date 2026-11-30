@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "greencity.fullname" . }}
+  labels:
+    {{- include "greencity.labels" . | nindent 4 }}
+  {{- if .Values.gateway.enabled }}
+  annotations:
+    # Container-native load balancing (NEGs) for the GKE Gateway.
+    cloud.google.com/neg: '{"exposed_ports": {"80": {}}}'
+  {{- end }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "greencity.selectorLabels" . | nindent 4 }}
+  ports:
+    # Only the application port is exposed. The management port (actuator)
+    # has no Service and is reachable only pod-to-pod (probes, Prometheus).
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

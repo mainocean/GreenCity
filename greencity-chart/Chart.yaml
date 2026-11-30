@@ -1,9 +1,13 @@
 apiVersion: v2
-name: GreenCity
-description: A Helm chart for Kubernetes
-
+name: greencity
+description: GreenCity backend (Spring Boot) for GKE, hardened for the GreenCity DevSecOps course
 type: application
-
-version: 0.1.0
-
-appVersion: "1.16.0"
+# 0.x -> 1.0.0: breaking rewrite (GC-04). Values layout changed, Azure removed.
+version: 1.0.0
+appVersion: "dev"
+kubeVersion: ">=1.29.0-0"
+home: https://github.com/mainocean/GreenCity
+sources:
+  - https://github.com/mainocean/GreenCity/tree/develop/greencity-chart
+maintainers:
+  - name: mainocean

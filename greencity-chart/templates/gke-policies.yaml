@@ -1,0 +1,44 @@
+{{- if .Values.gateway.enabled }}
+# Load balancer health check against the readiness endpoint on the management port.
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: {{ include "greencity.fullname" . }}
+  labels:
+    {{- include "greencity.labels" . | nindent 4 }}
+spec:
+  default:
+    checkIntervalSec: 15
+    timeoutSec: 5
+    healthyThreshold: 1
+    unhealthyThreshold: 3
+    config:
+      type: HTTP
+      httpHealthCheck:
+        port: {{ .Values.managementPort }}
+        requestPath: /actuator/health/readiness
+  targetRef:
+    group: ""
+    kind: Service
+    name: {{ include "greencity.fullname" . }}
+---
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: {{ include "greencity.fullname" . }}
+  labels:
+    {{- include "greencity.labels" . | nindent 4 }}
+spec:
+  default:
+    timeoutSec: 60
+    logging:
+      enabled: true
+      sampleRate: 100000
+    {{- with .Values.gateway.cloudArmorPolicy }}
+    securityPolicy: {{ . | quote }}
+    {{- end }}
+  targetRef:
+    group: ""
+    kind: Service
+    name: {{ include "greencity.fullname" . }}
+{{- end }}

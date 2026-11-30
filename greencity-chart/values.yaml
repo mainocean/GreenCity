@@ -1,34 +1,146 @@
-environment: prod
+# GreenCity Helm chart values (GC-04). Environment overrides live in
+# values-dev.yaml / values-prod.yaml. No secret values belong in any values file.
 
-deployment:
-  replicas: 1
-  image: skyere/greencity:latest
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  # Artifact Registry repository; tags there are immutable.
+  repository: europe-central2-docker.pkg.dev/greencity-devsecops/greencity/app
+  # Git SHA tag. Ignored when digest is set. "latest" is rejected.
+  tag: ""
+  # sha256:... from CI (promotion PR). Wins over tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+
+serviceAccount:
+  create: true
+  # Must match the Workload Identity binding in infra/ (KSA greencity/greencity).
+  name: greencity
+  # App GSA, e.g. gc-app@greencity-devsecops.iam.gserviceaccount.com. Needed for GCS backups.
+  gcpServiceAccount: ""
+
+# Actuator port (management.server.port). Not exposed through any Service.
+managementPort: 8081
+
+javaToolOptions: "-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Djava.io.tmpdir=/tmp"
+
+probes:
+  # 10s x 30 = up to 5 minutes for Liquibase and Spring startup.
+  startupFailureThreshold: 30
+
+# GKE Autopilot bills by requests and sets limits equal to requests.
+resources:
   requests:
-    cpu: 10m
-    memory: 200Mi
+    cpu: 500m
+    memory: 1536Mi
+    ephemeral-storage: 1Gi
   limits:
-    cpu: 2
-    memory: 1024Mi
+    cpu: 500m
+    memory: 1536Mi
+    ephemeral-storage: 1Gi
 
+nodeSelector:
+  kubernetes.io/os: linux
+tolerations: []
+
+# Non-secret configuration, rendered into a ConfigMap and loaded with envFrom.
+config:
+  LIQUIBASE_ENABLED: "true"
+  LIQUIBASE_CHANGE_LOG: classpath:db/changelog/db.changelog-master.xml
+  JPA_HIBERNATE_DDL_AUTO: none
+  JPA_SHOW_SQL: "false"
+  DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "10"
+  LOGGING_LEVEL_ROOT: INFO
+  LOGGING_LEVEL_EXCEPTION_HANDLER: INFO
+  LOGGING_FILE_PATH: /app/logs
+  LOGGING_FILE_NAME: /app/logs/greencity.log
+  CACHE_CAFFEINE_SPEC: maximumSize=500,expireAfterAccess=600s
+  ECONEWS_RELEVANCE_ENABLED: "false"
+  JWT_ACCESS_TOKEN_EXPIRATION_MINUTES: "120"
+  MULTIPART_MAX_FILE_SIZE: 10MB
+  TOMCAT_MAX_HTTP_FORM_POST_SIZE: 10MB
+  WEBCLIENT_CONNECTION_TIMEOUT: "5000"
+  WEBCLIENT_RESPONSE_TIMEOUT: "10000"
+  MAIL_HOST: smtp.gmail.com
+  MAIL_PORT: "587"
+  MAIL_SMTP_AUTH: "true"
+  MAIL_SMTP_STARTTLS_ENABLE: "true"
+  # Backups to GCS (GC-06); the bucket name is not a secret.
+  GREENCITY_BACKUP_ENABLED: "false"
+  GREENCITY_BACKUP_GCS_BUCKET: ""
+
+# Secrets from Google Secret Manager via External Secrets Operator.
+# Naming convention: kebab-case in Secret Manager -> UPPER_SNAKE env var.
 externalSecret:
-  secretName: greencity-secret
+  enabled: true
+  storeRef:
+    kind: ClusterSecretStore
+    name: gcp-secret-manager
+  refreshInterval: 1h
+  # Optional prefix per environment, e.g. "gc-dev-".
+  remoteKeyPrefix: ""
+  # Name of the generated Kubernetes Secret (default: <fullname>-env).
+  targetName: ""
+  data:
+    - { env: DATASOURCE_URL, remoteKey: datasource-url }
+    - { env: DATASOURCE_USERNAME, remoteKey: datasource-username }
+    - { env: DATASOURCE_PASSWORD, remoteKey: datasource-password }
+    - { env: JWT_SECRET_KEY, remoteKey: jwt-secret-key }
+    - { env: MAIL_USERNAME, remoteKey: mail-username }
+    - { env: MAIL_PASSWORD, remoteKey: mail-password }
+    - { env: SYSTEM_EMAIL_ADDRESS, remoteKey: system-email-address }
+    - { env: GOOGLE_API_KEY, remoteKey: google-api-key }
+    - { env: GOOGLE_MAP_API_KEY, remoteKey: google-map-api-key }
+    - { env: OPEN_AI_API_KEY, remoteKey: open-ai-api-key }
+    - { env: CLIENT_ADDRESS, remoteKey: client-address }
+    - { env: GREENCITY_SERVER_ADDRESS, remoteKey: greencity-server-address }
+    - { env: GREENCITYUSER_SERVER_ADDRESS, remoteKey: greencityuser-server-address }
+    - { env: GREENCITY_UBS_SERVER_ADDRESS, remoteKey: greencity-ubs-server-address }
 
-service:
-  type: ClusterIP
+# Extra pre-existing Secret loaded with envFrom (for local clusters without ESO).
+extraEnvFromSecret: ""
 
-# You need Nginx ingress controller and cert manager already installed
-# https://kubernetes.github.io/ingress-nginx/deploy/
-# https://cert-manager.io/docs/installation/helm/#3-install-customresourcedefinitions
+# GKE Gateway API (global external Application Load Balancer).
+gateway:
+  enabled: false
+  # Create the Gateway in this release; set false to attach to a shared one.
+  create: true
+  name: greencity
+  namespace: ""
+  className: gke-l7-global-external-managed
+  hostnames: []
+  # Certificate Manager certificate map with a Google-managed certificate.
+  certificateMap: ""
+  # Reserved global static IP name (compute address), optional.
+  staticAddressName: ""
+  # Cloud Armor security policy name, optional.
+  cloudArmorPolicy: ""
+
+# Fallback for non-GKE clusters. Off by default.
 ingress:
-  enable_cors: true
+  enabled: false
+  className: ""
+  host: ""
+  tlsSecretName: ""
+  annotations: {}
 
-  # Example: "https://origin-site.com:4443, http://origin-site.com, https://example.org:1199"
-  # "https://*.origin-site.com:4443, http://*.origin-site.com"
-  # If not set will be used "*" instead. Example: cors_allow_origin: ""
-  cors_allow_origin: http://localhost:4200, http://localhost:4200/*, https://www.greencity.social/
-
-  # Only when cors_allow_origin is not "*"
-  cors_allow_credentials: "true"
-
-  hostname: greencity.greencity.cx.ua
-  
+networkPolicy:
+  enabled: true
+  # Google Front Ends / load balancer health checks.
+  loadBalancerRanges:
+    - 35.191.0.0/16
+    - 130.211.0.0/22
+  # Namespace of the Prometheus collectors allowed to scrape the management port.
+  prometheusNamespace: gmp-system
+  # Private Service Access range used by Cloud SQL (from infra/ outputs).
+  cloudSqlCidr: ""
+  smtpPorts: [587]
