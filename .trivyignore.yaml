@@ -1,6 +1,7 @@
 # Reviewed Trivy exceptions. Every entry needs a reason, the narrowest scope
-# (purls pinned to the exact installed version) and an expiry date, after
-# which Trivy stops honouring it and the CI gate fails again.
+# (purls pinned to the exact installed version, or the narrowest path) and,
+# for vulnerabilities, an expiry date after which Trivy stops honouring it and
+# the CI gate fails again.
 vulnerabilities:
   - id: CVE-2026-47884
     purls:
@@ -27,3 +28,20 @@ vulnerabilities:
       Header predicate bypass in WebFlux functional endpoints. Fixed only in
       7.0.9; WebFlux is on the classpath only as the WebClient dependency, the
       app serves no WebFlux functional routes. Boot 4 migration tracked in GC-16.
+misconfigurations:
+  - id: KSV-0109
+    paths: ["greencity-chart/templates/configmap.yaml", "templates/configmap.yaml"]
+    statement: >-
+      False positive on JWT_ACCESS_TOKEN_EXPIRATION_MINUTES (a duration). Secret keys
+      are rejected in .Values.config by values.schema.json and come from ESO instead.
+  - id: KSV-01010
+    paths: ["greencity-chart/templates/configmap.yaml", "templates/configmap.yaml"]
+    statement: Same false positive as KSV-0109.
+  - id: KSV-0125
+    paths: ["greencity-chart/templates/deployment.yaml", "templates/deployment.yaml"]
+    statement: >-
+      Trivy's default trusted-registry list has no *.pkg.dev. Only our Artifact
+      Registry is allowed, enforced at admission by the Kyverno verifyImages policy (GC-07).
+  - id: KSV-0110
+    paths: ["greencity-chart/templates/*", "templates/*"]
+    statement: Rendering artifact of `helm template` without -n; Argo CD deploys into greencity-dev / greencity-prod.

@@ -1,0 +1,28 @@
+{{- if and .Values.gateway.enabled .Values.gateway.create }}
+# Global external Application Load Balancer managed by GKE Gateway API.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ .Values.gateway.name }}
+  labels:
+    {{- include "greencity.labels" . | nindent 4 }}
+  annotations:
+    {{- with .Values.gateway.certificateMap }}
+    # Google-managed certificate from Certificate Manager (GC-05).
+    networking.gke.io/certmap: {{ . | quote }}
+    {{- end }}
+spec:
+  gatewayClassName: {{ .Values.gateway.className }}
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: Same
+  {{- with .Values.gateway.staticAddressName }}
+  addresses:
+    - type: NamedAddress
+      value: {{ . | quote }}
+  {{- end }}
+{{- end }}

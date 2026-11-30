@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "greencity chart values",
+  "type": "object",
+  "required": ["image", "resources", "serviceAccount", "externalSecret", "networkPolicy", "managementPort"],
+  "properties": {
+    "nameOverride": { "type": "string" },
+    "fullnameOverride": { "type": "string" },
+    "image": {
+      "type": "object",
+      "required": ["repository", "pullPolicy"],
+      "additionalProperties": false,
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string", "not": { "const": "latest" } },
+        "digest": { "type": "string", "pattern": "^(|sha256:[a-f0-9]{64})$" },
+        "pullPolicy": { "enum": ["IfNotPresent", "Always"] }
+      }
+    },
+    "replicaCount": { "type": "integer", "minimum": 1 },
+    "autoscaling": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "minReplicas": { "type": "integer", "minimum": 1 },
+        "maxReplicas": { "type": "integer", "minimum": 1 },
+        "targetCPUUtilizationPercentage": { "type": "integer", "minimum": 1, "maximum": 100 }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "properties": {
+        "create": { "type": "boolean" },
+        "name": { "type": "string" },
+        "gcpServiceAccount": { "type": "string", "pattern": "^(|[a-z0-9-]+@[a-z0-9-]+\\.iam\\.gserviceaccount\\.com)$" }
+      }
+    },
+    "managementPort": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+    "javaToolOptions": { "type": "string" },
+    "probes": {
+      "type": "object",
+      "properties": { "startupFailureThreshold": { "type": "integer", "minimum": 1 } }
+    },
+    "resources": {
+      "type": "object",
+      "required": ["requests", "limits"],
+      "properties": {
+        "requests": { "type": "object", "required": ["cpu", "memory"] },
+        "limits": { "type": "object", "required": ["memory"] }
+      }
+    },
+    "nodeSelector": { "type": "object" },
+    "tolerations": { "type": "array" },
+    "config": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$" },
+      "not": {
+        "anyOf": [
+          { "required": ["DATASOURCE_PASSWORD"] },
+          { "required": ["JWT_SECRET_KEY"] },
+          { "required": ["MAIL_PASSWORD"] },
+          { "required": ["GOOGLE_API_KEY"] },
+          { "required": ["GOOGLE_MAP_API_KEY"] },
+          { "required": ["OPEN_AI_API_KEY"] }
+        ]
+      },
+      "description": "Plain config only. Secret keys are rejected here; map them through externalSecret.data."
+    },
+    "externalSecret": {
+      "type": "object",
+      "required": ["enabled", "storeRef", "data"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "storeRef": {
+          "type": "object",
+          "required": ["kind", "name"],
+          "properties": {
+            "kind": { "enum": ["ClusterSecretStore", "SecretStore"] },
+            "name": { "type": "string", "minLength": 1 }
+          }
+        },
+        "refreshInterval": { "type": "string" },
+        "remoteKeyPrefix": { "type": "string", "pattern": "^[a-z0-9-]*$" },
+        "targetName": { "type": "string" },
+        "data": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["env", "remoteKey"],
+            "additionalProperties": false,
+            "properties": {
+              "env": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+              "remoteKey": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+              "version": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "extraEnvFromSecret": { "type": "string" },
+    "gateway": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "create": { "type": "boolean" },
+        "name": { "type": "string" },
+        "namespace": { "type": "string" },
+        "className": { "type": "string" },
+        "hostnames": { "type": "array", "items": { "type": "string" } },
+        "certificateMap": { "type": "string" },
+        "staticAddressName": { "type": "string" },
+        "cloudArmorPolicy": { "type": "string" }
+      }
+    },
+    "ingress": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "className": { "type": "string" },
+        "host": { "type": "string" },
+        "tlsSecretName": { "type": "string" },
+        "annotations": { "type": "object" }
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "loadBalancerRanges": { "type": "array", "items": { "type": "string" } },
+        "prometheusNamespace": { "type": "string" },
+        "cloudSqlCidr": { "type": "string" },
+        "smtpPorts": { "type": "array", "items": { "type": "integer" } }
+      }
+    }
+  }
+}

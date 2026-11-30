@@ -1,0 +1,73 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "greencity.fullname" . }}
+  labels:
+    {{- include "greencity.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "greencity.selectorLabels" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # Google Front Ends and load balancer health checks.
+    - from:
+        {{- range .Values.networkPolicy.loadBalancerRanges }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        - port: http
+        - port: management
+    # Prometheus scraping (Managed Service for Prometheus collectors).
+    {{- with .Values.networkPolicy.prometheusNamespace }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ . }}
+      ports:
+        - port: management
+    {{- end }}
+  egress:
+    # Cluster DNS.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    # GKE metadata server (Workload Identity tokens).
+    - to:
+        - ipBlock:
+            cidr: 169.254.169.252/32
+        - ipBlock:
+            cidr: 169.254.169.254/32
+      ports:
+        - { port: 80, protocol: TCP }
+        - { port: 988, protocol: TCP }
+    # Cloud SQL private IP (Private Service Access range).
+    {{- with .Values.networkPolicy.cloudSqlCidr }}
+    - to:
+        - ipBlock:
+            cidr: {{ . }}
+      ports:
+        - { port: 5432, protocol: TCP }
+    {{- end }}
+    # HTTPS (*.googleapis.com, Google Maps, other GreenCity services) and SMTP.
+    # Private ranges are excluded so a compromised pod cannot reach other
+    # workloads in the VPC through these ports.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - { port: 443, protocol: TCP }
+        {{- range .Values.networkPolicy.smtpPorts }}
+        - { port: {{ . }}, protocol: TCP }
+        {{- end }}
+{{- end }}

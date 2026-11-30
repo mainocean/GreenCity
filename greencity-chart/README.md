@@ -1,109 +1,71 @@
-  # Helm Chart for Greencity
+# greencity Helm chart
 
-  ## Prerequisites
+Deploys the GreenCity backend to **GKE** (Autopilot or Standard). Rewritten in GC-04:
+the 0.x chart (Docker Hub `:latest`, Azure Key Vault credentials, ingress-nginx) is gone.
 
-  - Kubernetes cluster 1.20+
-  - Helm v3.2.0+
-  - External Secrets Operator [https://external-secrets.io]
-  - Reloader [https://github.com/stakater/Reloader]
+## What the chart creates
 
-  ## Installation
+| Resource | Why |
+|---|---|
+| `Deployment` | Non-root (UID/GID 10001), read-only root FS, `drop: [ALL]`, `seccompProfile: RuntimeDefault`, `emptyDir` for `/tmp` and `/app/logs`, explicit requests = limits (Autopilot bills by requests) |
+| `ServiceAccount` | Dedicated KSA; optional `iam.gke.io/gcp-service-account` annotation for Workload Identity (GCS backups, GC-06). Token not mounted |
+| `ConfigMap` | Non-secret settings from `.Values.config` (secret-looking keys are rejected by the schema) |
+| `ExternalSecret` | External Secrets Operator reads Google Secret Manager and creates `<fullname>-env` |
+| `Service` | Only the app port (80 -> 8080). Actuator stays on the management port 8081, which no Service exposes |
+| `Gateway`, `HTTPRoute` | GKE Gateway API, class `gke-l7-global-external-managed`, Google-managed certificate via a Certificate Manager map |
+| `HealthCheckPolicy`, `GCPBackendPolicy` | LB health check on `/actuator/health/readiness:8081`; LB logging; optional Cloud Armor policy |
+| `NetworkPolicy` | In: Google Front End / health-check ranges, Prometheus namespace. Out: DNS, metadata server, Cloud SQL private range, 443 and SMTP to public addresses only |
+| `PodDisruptionBudget` | When `replicaCount > 1` or HPA is on |
+| `HorizontalPodAutoscaler` | Optional |
+| `Ingress` | Fallback for non-GKE clusters, off by default |
 
-  ### In project folder
-  ```bash
-  helm install my-release greencity-chart
-  ```
+Probes: `startupProbe` and `livenessProbe` on `/actuator/health/liveness`,
+`readinessProbe` on `/actuator/health/readiness`, all on the management port (the app
+enables `management.endpoint.health.probes.enabled`, GC-08).
 
-  ## Uninstallation
+## Image
 
-  To uninstall/delete the `my-release` deployment:
-  ```bash
-  helm uninstall my-release
-  ```
+Set **either** `image.digest` (preferred, written by the promotion PR from CI) **or**
+`image.tag` (a git SHA). The digest wins. `latest` fails the render.
 
-  ### Configure the chart
+## Secrets
 
-  The following items can be set via `--set` flag during installation or configured by editing the `values.yaml` directly.
-  ### If you want to use local secret you can skip step External Secret
-  ### External Secret 
-  To connect Secret Store to azure key vault(Or others providers see https://external-secrets.io/v0.5.7/) you need Managed Identity authentication. Also you can use others methods (see https://external-secrets.io/v0.5.7/provider-azure-key-vault/). 
+No secret values live in values files. `externalSecret.data` maps Secret Manager keys
+(kebab-case, optionally prefixed per environment with `remoteKeyPrefix`, e.g.
+`gc-dev-`) to env vars (UPPER_SNAKE). The `ClusterSecretStore` (`gcp-secret-manager`)
+is installed by Argo CD (GC-07) and authenticates with Workload Identity. Stakater
+Reloader restarts the pods when the Secret changes. Full mapping: `docs/secrets.md`.
 
-  ### Managed Identity authentication Secret
-  Here you can see example of secret to Secret store 
-  ```yml
-  apiVersion: v1
-  kind: Secret
-  metadata:
-    name: azure-secret-sp
-  type: Opaque
-  data:
-    ClientID: bXktc2VydmljZS1wcmluY2lwbGUtY2xpZW50LWlkCg==  #service-principal-ID
-    ClientSecret: bXktc2VydmljZS1wcmluY2lwbGUtY2xpZW50LXNlY3JldAo= #service-principal-secret
-  ```
-  ### Secret Store 
-  ```yml
-  apiVersion: external-secrets.io/v1beta1
-  kind: SecretStore
-  metadata:
-    name: example-secret-store
-  spec:
-    provider:
-      # provider type: azure keyvault
-      azurekv:
-        # azure tenant ID, see: https://docs.microsoft.com/en-us/azure/active-directory/fundamentals/active-directory-how-to-find-tenant
-        tenantId: "d3bc2180-xxxx-xxxx-xxxx-154105743342"
-        # URL of your vault instance, see: https://docs.microsoft.com/en-us/azure/key-vault/general/about-keys-secrets-certificates
-        vaultUrl: "https://my-keyvault-name.vault.azure.net"
-        authSecretRef:
-          # points to the secret that contains
-          # the azure service principal credentials
-          clientId:
-            name: azure-secret-sp
-            key: ClientID
-          clientSecret:
-            name: azure-secret-sp
-            key: ClientSecret
-  ```
+## Namespace
 
-  ### List of environment variables you need
+The target namespace must carry `pod-security.kubernetes.io/enforce: restricted`.
+Argo CD sets it through `managedNamespaceMetadata` (GC-07). For a manual install:
 
-| Name | Value |
-| ------ | ------ |
-| API_KEY | "your_API_KEY" |
-| API_SECRET | "your_API_SECRET" |
-| APPLICATIONINSIGHTS_CONNECTION_STRING | "InstrumentationKey=KEY;IngestionEndpoint=Endpoint" |
-| AZURE_CONNECTION_STRING | "DefaultEndpointsProtocol=https;AccountName=your_account_name;AccountKey=your_account_key;EndpointSuffix=core.windows.net" |
-| AZURE_CONTAINER_NAME | "your_AZURE_CONTAINER_NAME" |
-| BUCKET_NAME |  |
-| CACHE_SPEC |  |
-| CLIENT_ADDRESS |  |
-| DATABASE_PASSWORD |  |
-| DATABASE_USER |  |
-| DIALECT | "org.hibernate.dialect.PostgreSQLDialect" |
-| DRIVER | "org.postgresql.Driver" |
-| ECO_NEWS_ADDRESS |  |
-| GREENCITYUSER_SERVER_ADDRESS |  |
-| HIBERNATE_CONFIG |  |
-| JAWSDB_URL |  |
-| JAWSDB_URL |  |
-| LIQUIBASE_ENABLE |  |
-| LIQUIBASE_LOG |  |
-| LOG_EXCEPTION_HANDLER |  |
-| LOG_FILE |  |
-| LOG_LEVEL_ROOT |  |
-| LOG_PATH |  |
-| LOG_PATTERN |  |
-| MAIL_HOST |  |
-| MAIL_PASSWORD |  |
-| MAIL_PORT |  |
-| MAIL_USER |  |
-| POOL_SIZE |  |
-| SHOW_SQL |  |
-| SMTP_AUTH |  |
-| SMTP_ENABLE |  |
-| SPRING_PROFILES_ACTIVE |  |
-| TOKEN_ACCESS_TIME |  |
-| TOKEN_KEY |  |
-| TOKEN_REFRESH_TIME |  |
-| VERIFY_EMAIL |  |
-| GOOGLE_API_KEY |  |
+```bash
+kubectl create namespace greencity
+kubectl label namespace greencity pod-security.kubernetes.io/enforce=restricted
+```
+
+## Usage
+
+```bash
+helm lint --strict greencity-chart -f greencity-chart/ci/lint-values.yaml
+helm template gc greencity-chart -n greencity-dev \
+  -f greencity-chart/values-dev.yaml --set image.digest=sha256:<digest>
+```
+
+Environment files: `values-dev.yaml` (auto-sync), `values-prod.yaml` (manual sync,
+2 replicas, Cloud Armor, no localhost in CORS). The project id is
+`greencity-devsecops`; replace the `example.com` hostnames with the real ones.
+
+## Checks (CI job `helm / lint` and pre-commit)
+
+```bash
+helm lint --strict greencity-chart -f greencity-chart/ci/lint-values.yaml
+helm template gc greencity-chart -f greencity-chart/values-prod.yaml \
+  -f greencity-chart/ci/lint-values.yaml | kubeconform -strict -summary \
+  -schema-location default \
+  -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+trivy config --ignorefile .trivyignore.yaml greencity-chart \
+  --helm-values greencity-chart/values-prod.yaml --helm-values greencity-chart/ci/lint-values.yaml
+```

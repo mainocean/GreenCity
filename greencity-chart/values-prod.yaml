@@ -1,0 +1,33 @@
+# Prod environment (manual sync in Argo CD, GC-07). Promotion = PR into main.
+image:
+  repository: europe-central2-docker.pkg.dev/greencity-devsecops/greencity/app
+  digest: ""
+  tag: ""
+
+replicaCount: 2
+
+autoscaling:
+  enabled: false
+
+serviceAccount:
+  gcpServiceAccount: gc-app@greencity-devsecops.iam.gserviceaccount.com
+
+config:
+  # CORS / WebSocket origins (overrides the upstream list with localhost).
+  SPRING_MESSAGING_STOMP_WEBSOCKET_ALLOWED_ORIGINS: "https://greencity.example.com"
+  LOGGING_LEVEL_ROOT: WARN
+  GREENCITY_BACKUP_ENABLED: "true"
+  GREENCITY_BACKUP_GCS_BUCKET: gc-prod-db-backups
+
+externalSecret:
+  remoteKeyPrefix: "gc-prod-"
+
+gateway:
+  enabled: true
+  hostnames:
+    - greencity.example.com
+  certificateMap: gc-prod-certmap
+  cloudArmorPolicy: gc-prod-armor
+
+networkPolicy:
+  cloudSqlCidr: 10.30.0.0/16
