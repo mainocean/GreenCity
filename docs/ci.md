@@ -5,6 +5,7 @@
 | `ci.yml` | PR and push to `develop`/`main` | `maven / verify`, `trivy / fs`, `docker / build`, `publish / artifact-registry` (push only) |
 | `secret-scan.yml` (GC-09) | every PR/push; weekly | `gitleaks / diff` (blocking), full-history report |
 | `codeql.yml` | PR, push, weekly | `codeql / java-kotlin`, `codeql / actions` |
+| `gcp-inventory.yml` (GC-19) | manual, daily | `gcp / inventory` (read-only, [gcp-inventory.md](gcp-inventory.md)) |
 | `lint-workflows.yml` | changes in `.github/` | `lint / actionlint`, `lint / zizmor` |
 | `.github/dependabot.yml` | weekly | Maven, Actions, Docker, OpenTofu, Helm into `develop` |
 
@@ -14,7 +15,8 @@ Required checks for the rulesets (GC-02): `gitleaks / diff`, `maven / verify`,
 ## Security baseline
 
 * `permissions: {}` at the top of every workflow; each job asks only for what it needs.
-  `id-token: write` exists only in `publish / artifact-registry`.
+  `id-token: write` exists only in `publish / artifact-registry`, `infra / plan` and
+  `gcp / inventory`.
 * Every action is pinned to a full commit SHA with a `# vX.Y.Z` comment; versions
   younger than two weeks are not adopted (Dependabot `cooldown: 14`).
 * `step-security/harden-runner` is the first step (egress **audit** for now; switch to
@@ -81,6 +83,8 @@ chat or an issue.
 | `GCP_REGION` | variable | `europe-central2` |
 | `GCP_WIF_PROVIDER` | variable | `tofu output -raw github_wif_provider` (full resource name `projects/<number>/locations/global/workloadIdentityPools/github/providers/github`) |
 | `GAR_REPOSITORY` | variable | `greencity` |
+| `GCP_INVENTORY_WIF_PROVIDER`, `GCP_INVENTORY_SA` | variable | `infra/bootstrap` outputs `inventory_wif_provider`, `inventory_service_account` (GC-19) |
+| `GCP_INVENTORY_COSTS` | variable, optional | `false` leaves costs out of the public inventory report |
 | `SONAR_ORGANIZATION`, `SONAR_PROJECT_KEY` | variable, optional | your SonarCloud org/project |
 | `SONAR_TOKEN` | secret, optional | SonarCloud token; without it Sonar is skipped |
 | `GH_PACKAGES_TOKEN` | secret, optional | fine-grained PAT with **Packages: read** only, needed if the job token cannot read `ldm-spring-boot-starter` |

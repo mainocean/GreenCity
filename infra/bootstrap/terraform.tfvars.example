@@ -8,3 +8,6 @@ org_id = ""
 # or set the billing account and import the existing budget instead of creating a second one.
 billing_account = ""
 budget_emails   = []
+# GC-19: billing account id (gcloud billing projects describe greencity-devsecops --configuration=greencity)
+# gives the inventory SA roles/billing.viewer for budgets. Empty skips it.
+inventory_billing_account = ""

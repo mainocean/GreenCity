@@ -37,6 +37,7 @@ is kept as it was; everything DevSecOps lives in `.github/`, `deploy/`,
 | `workflows/helm.yml` | Lints the Helm chart, validates the rendered manifests with kubeconform and scans them. |
 | `workflows/infra.yml` | `tofu fmt/validate`, tflint and Trivy config on `infra/`; read-only `tofu plan` on PRs. |
 | `workflows/gitops.yml` | Validates the Argo CD and cluster manifests in `deploy/` with kubeconform. |
+| `workflows/gcp-inventory.yml` | Read-only inventory of the GCP project (resources, budgets, costs) via WIF as `gc-inventory`; manual or daily, `develop` only (GC-19, `docs/gcp-inventory.md`). |
 | `workflows/lint-workflows.yml` | actionlint and zizmor on the workflows themselves. |
 | `actions/install-trivy/` | Composite action that installs a pinned, checksum-verified Trivy. |
 | `rulesets/` | Branch protection as code for `develop` and `main`, applied by `scripts/git/apply-rulesets.sh`. |
@@ -55,7 +56,7 @@ is kept as it was; everything DevSecOps lives in `.github/`, `deploy/`,
 
 | Path | What it holds |
 |---|---|
-| `bootstrap/` | Run once by the owner: required APIs, the GCS state bucket, the Cloud KMS key that encrypts state, org policies and the billing budget alert. |
+| `bootstrap/` | Run once by the owner: required APIs, the GCS state bucket, the Cloud KMS key that encrypts state, org policies, the billing budget alert, and the read-only inventory identity plus the billing export dataset (`inventory.tf`, GC-19). |
 | `envs/dev/` | The dev environment: wires the modules together with dev values. `tofu plan/apply` runs here. |
 | `modules/network` | VPC, subnet, Cloud NAT, private services access for Cloud SQL. |
 | `modules/gke` | Zonal GKE Standard cluster and node pool, Workload Identity enabled. |
@@ -72,11 +73,12 @@ is kept as it was; everything DevSecOps lives in `.github/`, `deploy/`,
 |---|---|
 | `scripts/git/` | `apply-rulesets.sh`, `repo-settings.sh`, `delete-remote-branches.sh`: GitHub settings as reviewable scripts, dry run by default. |
 | `scripts/git-hooks/` | Local pre-commit hook. |
+| `scripts/gcp-inventory.sh` | Read-only project inventory as Markdown; used by `gcp-inventory.yml`, also runs locally. |
 | `scripts/ci/` | Helpers called from workflows (`tflint-changed.sh`). |
 | `.pre-commit-config.yaml`, `.gitleaks.toml` | pre-commit hooks (gitleaks, private keys, hadolint, actionlint, zizmor, tofu fmt, tflint, helm lint, file hygiene) and the gitleaks config. |
 | `.trivyignore.yaml` | Accepted Trivy findings, each with a reason and an expiry date. |
 | `.coderabbit.yaml` | Settings for the AI review bot on PRs. |
-| `docs/` | Project docs: `git-flow.md`, `ci.md`, `infra.md`, `secrets.md`, `gitops.md`, `adr/` (decisions), `security/` (leak prevention). |
+| `docs/` | Project docs: `git-flow.md`, `ci.md`, `infra.md`, `secrets.md`, `gitops.md`, `gcp-inventory.md`, `adr/` (decisions), `security/` (leak prevention). |
 | `docs-photos/` | Screenshots used by the upstream README. |
 | `legacy/ci/` | Old Travis, Jenkins and Azure pipelines kept for reference; nothing runs them. |
 | `SECURITY.md` | How to report a vulnerability. |
