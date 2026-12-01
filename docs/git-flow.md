@@ -4,12 +4,11 @@
 
 | Branch | Purpose | Protected by |
 |---|---|---|
-| `main` | Production. Only release and hotfix PRs land here. | ruleset `main`: PR, no force-push, no deletion, linear history |
+| `main` | Production. Only release and hotfix PRs land here, as merge commits (no squash), so `main` and `develop` share history. | ruleset `main`: PR, no force-push, no deletion |
 | `develop` | Integration, default branch. Every feature PR targets it. | ruleset `develop`: PR, no force-push, no deletion |
 | `feature/GC-NN-short-name` | One task. Branched from fresh `develop`, merged by PR, then deleted. | - |
 | `release/x.y.z` | Stabilise a release from `develop`, then PR into `main` and back-merge into `develop`. | - |
 | `hotfix/short-name` | Urgent fix from `main`, PR into `main` and back into `develop`. | - |
-| `dev` | Legacy upstream default. Kept until `develop` becomes the default branch, then deleted. | - |
 
 Required status checks (added once GC-03 and GC-09 are merged, see
 `scripts/git/apply-rulesets.sh --with-checks`): `gitleaks / diff`, `maven / verify`,
