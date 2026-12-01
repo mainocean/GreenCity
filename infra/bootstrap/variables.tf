@@ -43,3 +43,21 @@ variable "budget_emails" {
   type        = list(string)
   default     = []
 }
+
+variable "github_repository" {
+  description = "owner/name exactly as GitHub sends it in the OIDC token (case-sensitive)."
+  type        = string
+  default     = "mainocean/GreenCity"
+}
+
+variable "github_owner_id" {
+  description = "Numeric id of the repository owner (immutable, unlike the name)."
+  type        = string
+  default     = "110060521"
+}
+
+variable "inventory_billing_account" {
+  description = "Billing account id (XXXXXX-XXXXXX-XXXXXX) for roles/billing.viewer of the inventory SA (budgets, billing link). Empty skips it; separate from billing_account so the budget is not created twice."
+  type        = string
+  default     = ""
+}

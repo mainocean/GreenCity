@@ -29,7 +29,7 @@ flowchart LR
 
 | Path | What |
 |---|---|
-| `infra/bootstrap/` | Project-wide, run once: APIs, KMS key ring + key for state encryption, state bucket, org policies (if an organization exists), budget |
+| `infra/bootstrap/` | Project-wide, run once: APIs, KMS key ring + key for state encryption, state bucket, org policies (if an organization exists), budget, read-only inventory identity + `billing_export` dataset (GC-19, [gcp-inventory.md](gcp-inventory.md)) |
 | `infra/modules/network` | Custom VPC, GKE subnet with secondary ranges, Private Google Access, Cloud Router + Cloud NAT with a reserved IP, explicit deny-all ingress, LB health-check allow, VPC Flow Logs (20% sampling), Private Service Access range |
 | `infra/modules/gke` | Standard zonal (default: one regular `e2-standard-2` node in `europe-central2-a`) or Autopilot; private nodes, DNS-based control-plane endpoint (IP endpoint off), `REGULAR` channel, Gateway API, Security Posture basic, dedicated node SA, weekend maintenance window |
 | `infra/modules/artifact_registry` | Docker repo `greencity`, immutable tags, delete untagged after 14 days, keep last 20 |
