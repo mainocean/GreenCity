@@ -9,13 +9,9 @@ terraform {
 variable "prefix" { type = string }
 variable "hostname" { type = string }
 
-# Static IP for the Gateway (chart: gateway.staticAddressName). Point the
-# hostname's A record at it; the managed certificate then validates through
-# load balancer authorization.
-resource "google_compute_global_address" "gateway" {
-  name = "${var.prefix}-gateway"
-}
-
+# Google-managed certificate for an own domain (optional). Point the hostname's
+# A record at the Gateway IP (envs/*: google_compute_global_address.gateway);
+# the certificate then validates through load balancer authorization.
 resource "google_certificate_manager_certificate" "this" {
   name  = "${var.prefix}-cert"
   scope = "DEFAULT"
@@ -36,5 +32,3 @@ resource "google_certificate_manager_certificate_map_entry" "this" {
 }
 
 output "certificate_map" { value = google_certificate_manager_certificate_map.this.name }
-output "gateway_address_name" { value = google_compute_global_address.gateway.name }
-output "gateway_ip" { value = google_compute_global_address.gateway.address }

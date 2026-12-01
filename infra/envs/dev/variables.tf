@@ -27,9 +27,9 @@ variable "manage_shared" {
 }
 
 variable "gke_mode" {
-  description = "autopilot (default) or standard (zonal, 1 x e2-standard-2, scale to 0 at night)."
+  description = "standard (default: zonal, one regular e2-standard-2 node, running 24/7) or autopilot."
   type        = string
-  default     = "autopilot"
+  default     = "standard"
 }
 
 variable "deletion_protection" {
@@ -50,7 +50,7 @@ variable "db_password_version" {
 }
 
 variable "hostname" {
-  description = "Public hostname for the Gateway. Empty skips the certificate and static IP."
+  description = "Own domain for a Google-managed certificate (optional). Empty: dev uses <ip>.sslip.io with cert-manager."
   type        = string
   default     = ""
 }

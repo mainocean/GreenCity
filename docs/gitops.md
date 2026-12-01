@@ -34,7 +34,7 @@ The project id `greencity-devsecops` is already filled in; replace the `example.
 hostnames in the chart values first.
 
 ```bash
-gcloud container clusters get-credentials gc-dev --region europe-central2 --dns-endpoint --configuration=greencity
+gcloud container clusters get-credentials gc-dev --location europe-central2-a --dns-endpoint --configuration=greencity
 helm repo add argo https://argoproj.github.io/argo-helm
 helm install argocd argo/argo-cd -n argocd --create-namespace --version 10.18.0 -f deploy/argocd/install/values.yaml
 kubectl apply -f deploy/argocd/projects/
