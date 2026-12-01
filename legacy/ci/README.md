@@ -13,7 +13,7 @@ upstream built and deployed the app. The active pipeline lives in `.github/workf
 | `Jenkinsfile` | Minimal Jenkins pipeline: `mvn package`, `mvn test`. | No deploy, no security checks; superseded by GitHub Actions. |
 | `old_travis.yml` | Travis CI: `mvn install sonar:sonar` with JaCoCo. | Travis is no longer used. |
 | `Procfile` | Heroku process definition (`java -jar target/greencity-0.0.1-SNAPSHOT.jar`). | Heroku is not used; the jar path is outdated. |
-| `chart-test/` | Go/Terratest test that installed the Helm chart into a cluster and checked the Service/Ingress, using the `skyere` image. | Tied to the old chart and Docker Hub image; replaced by `helm lint`, `helm template | kubeconform` and `trivy config` in CI (GC-04). |
+| `chart-test/` (**removed in GC-16**) | Go/Terratest test that installed the Helm chart into a cluster and checked the Service/Ingress, using the `skyere` image. | Tied to the old chart and Docker Hub image; replaced by `helm lint`, `helm template | kubeconform` and `trivy config` in CI (GC-04). Deleted because its `go.mod` pinned old `golang.org/x/crypto` and `golang.org/x/net` and raised 14 Dependabot alerts (7 critical) for code nothing runs. Still in git history: `git log -- legacy/ci/chart-test`. |
 
 Upstream deploy flow, for reference: **Azure DevOps -> Maven -> Docker Hub -> Helm ->
 Kubernetes**, secrets from Azure Key Vault. The new flow is **GitHub Actions ->
