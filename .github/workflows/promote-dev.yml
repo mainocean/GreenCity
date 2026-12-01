@@ -18,7 +18,10 @@ concurrency:
 jobs:
   promote:
     name: promote / dev
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository }}
+    # Same gate as publish / artifact-registry in ci.yml: until GCP_WIF_PROVIDER
+    # exists, ci skips publishing and uploads no image-ref, so there is nothing
+    # to promote. Skip instead of failing on the missing artifact.
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && vars.GCP_WIF_PROVIDER != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
