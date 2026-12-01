@@ -2,7 +2,7 @@
 project_id = "greencity-devsecops"
 region     = "europe-central2"
 zone       = "europe-central2-a"
-gke_mode   = "autopilot" # or "standard" for the cheapest single-node setup
-# hostname               = "dev.greencity.example.com"
+gke_mode   = "standard" # one regular e2-standard-2 node; "autopilot" is the alternative
+# hostname               = "" # only for an own domain; dev uses <ip>.sslip.io
 # manage_maps_keys       = true
 # maps_browser_referrers = ["https://dev.greencity.example.com/*"]

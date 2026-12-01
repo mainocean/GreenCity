@@ -12,7 +12,7 @@ flowchart LR
   WIF[Workload Identity Pool 'github'<br/>only mainocean/GreenCity] -->|develop/main: artifactregistry.writer| AR[(Artifact Registry<br/>greencity, immutable tags)]
   WIF -->|impersonate| PLAN[gc-tofu-plan SA<br/>viewer + state read + KMS]
   subgraph VPC[VPC gc-dev, europe-central2]
-    GKE[GKE Autopilot<br/>private nodes, DNS endpoint,<br/>Dataplane V2, Gateway API]
+    GKE[GKE Standard, zonal<br/>1 x e2-standard-2, private node,<br/>DNS endpoint, Dataplane V2, Gateway API]
     SQL[(Cloud SQL PG16<br/>private IP, SSL only,<br/>backups + PITR)]
     NAT[Cloud NAT<br/>static IP]
   end
@@ -21,7 +21,7 @@ flowchart LR
   GKE -- ESO via Workload Identity --> SM[(Secret Manager<br/>gc-dev-*)]
   GKE -- app GSA gc-app --> GCS[(GCS gc-dev-db-backups<br/>30-day lifecycle)]
   AR --> GKE
-  LB[Global external ALB<br/>Gateway + managed cert] --> GKE
+  LB[Global external ALB<br/>one shared Gateway, static IP<br/>TLS: cert-manager + Let's Encrypt] --> GKE
   STATE[(GCS tofu state<br/>versioned)] --- KMS[Cloud KMS key<br/>state encryption]
 ```
 
@@ -31,15 +31,15 @@ flowchart LR
 |---|---|
 | `infra/bootstrap/` | Project-wide, run once: APIs, KMS key ring + key for state encryption, state bucket, org policies (if an organization exists), budget |
 | `infra/modules/network` | Custom VPC, GKE subnet with secondary ranges, Private Google Access, Cloud Router + Cloud NAT with a reserved IP, explicit deny-all ingress, LB health-check allow, VPC Flow Logs (20% sampling), Private Service Access range |
-| `infra/modules/gke` | Autopilot (default) or Standard zonal; private nodes, DNS-based control-plane endpoint (IP endpoint off), `REGULAR` channel, Gateway API, Security Posture basic, dedicated node SA, weekend maintenance window |
+| `infra/modules/gke` | Standard zonal (default: one regular `e2-standard-2` node in `europe-central2-a`) or Autopilot; private nodes, DNS-based control-plane endpoint (IP endpoint off), `REGULAR` channel, Gateway API, Security Posture basic, dedicated node SA, weekend maintenance window |
 | `infra/modules/artifact_registry` | Docker repo `greencity`, immutable tags, delete untagged after 14 days, keep last 20 |
 | `infra/modules/cloudsql` | PostgreSQL 16, Enterprise, `db-f1-micro`, private IP only, `ENCRYPTED_ONLY`, automated backups + PITR (7 days), deletion protection, `cloudsql.iam_authentication=on`, connection/lock/temp-file logging |
 | `infra/modules/storage` | Backup bucket: uniform access, public access prevention, versioning, delete after 30 days |
 | `infra/modules/secrets` | Secret Manager containers `gc-dev-*`, user-managed replication in the region |
 | `infra/modules/iam` | (a) GitHub WIF pool/provider, (b) read-only plan SA, (c) ESO secret access, (d) app GSA |
 | `infra/modules/apikeys` | Optional: the two Google Maps keys with restrictions in code |
-| `infra/modules/certificate` | Optional: global static IP, Google-managed certificate, certificate map |
-| `infra/envs/dev` | Composes the modules for dev. `prod` is a copy with `manage_shared = false` |
+| `infra/modules/certificate` | Optional, only for an own domain: Google-managed certificate and certificate map |
+| `infra/envs/dev` | Composes the modules for dev and reserves the global static IP of the shared Gateway (output `dev_hostnames`: `greencity.<ip>.sslip.io`, `argocd.<ip>.sslip.io`). `prod` is a copy with `manage_shared = false` |
 
 Versions: OpenTofu >= 1.11 (CI pins 1.13.9), `hashicorp/google` 8.10.0,
 `hashicorp/random` 3.9.1; `.terraform.lock.hcl` is committed for linux_amd64,
@@ -150,21 +150,35 @@ the same credit treatment. Rough monthly cost of dev, list prices, before credit
 
 | Item | ~USD/month |
 |---|---|
-| GKE Autopilot cluster fee | 0 (free tier covers one Autopilot or zonal cluster) |
-| App pod 0.5 vCPU / 1.5 GiB (+ ESO, Reloader, Argo CD pods) | 35-60 |
+| GKE zonal cluster fee | 0 (free tier covers one zonal cluster) |
+| Node `e2-standard-2`, regular, 24/7, + 30 GB `pd-balanced` | 55-60 |
 | Cloud SQL `db-f1-micro` + 10 GB SSD | 10-12 |
 | Cloud NAT gateway + static IP | 3-5 |
-| Global LB forwarding rule (only while the Gateway exists) | ~18 |
+| Global LB: one forwarding rule for the shared Gateway + its static IP | ~20 |
 | Artifact Registry, GCS, Secret Manager, KMS | < 2 |
 
-Cheaper: `gke_mode = "standard"` (one `e2-standard-2`, scale the pool to 0 at night),
-and remove the Gateway outside demo days.
+Total about $90-100/month. The environment runs 24/7 (decision of 30.11), so the
+budget has to be raised from $10 to about $110. Cheaper options, not used now: a
+Spot node (`spot_nodes = true` in the module, ~$40 less, but Google can reclaim
+it at any time) or `scripts/dev-down.sh` during long breaks.
 
 Known accepted findings (`trivy config`): buckets use Google-managed encryption, not
 CMEK (LOW); backup bucket has no access logging (MEDIUM). Both are cost/complexity
 trade-offs for a course environment.
 
-## Tear down dev
+## Bring dev up and tear it down
+
+`scripts/dev-up.sh` runs `tofu plan`, asks before `apply`, fetches cluster
+credentials and installs Argo CD, which then deploys everything else from git.
+
+`scripts/dev-down.sh` tears it down in the right order. First it stops Argo CD and
+deletes the Gateways, so GKE removes the load balancer it created itself (Tofu
+does not know about it, and a leftover one blocks deleting the VPC). Then it lifts
+deletion protection and runs `tofu destroy`. `tofu destroy` also deletes the Secret
+Manager secrets, so values added by hand (JWT key, mail, OpenAI) have to be added
+again after the next `dev-up.sh`.
+
+By hand:
 
 ```bash
 cd infra/envs/dev

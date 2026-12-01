@@ -14,5 +14,12 @@ output "app_service_account" { value = module.iam.app_service_account }
 output "backup_bucket" { value = module.backups.name }
 output "secret_prefix" { value = local.secret_prefix }
 output "certificate_map" { value = try(module.certificate[0].certificate_map, "") }
-output "gateway_address_name" { value = try(module.certificate[0].gateway_address_name, "") }
-output "gateway_ip" { value = try(module.certificate[0].gateway_ip, "") }
+output "gateway_address_name" { value = google_compute_global_address.gateway.name }
+output "gateway_ip" { value = google_compute_global_address.gateway.address }
+output "dev_hostnames" {
+  description = "Hostnames for the chart and Argo CD values (cert-manager + Let's Encrypt)."
+  value = {
+    greencity = "greencity.${replace(google_compute_global_address.gateway.address, ".", "-")}.sslip.io"
+    argocd    = "argocd.${replace(google_compute_global_address.gateway.address, ".", "-")}.sslip.io"
+  }
+}

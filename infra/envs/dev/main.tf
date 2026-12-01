@@ -115,6 +115,12 @@ module "maps_keys" {
   }
 }
 
+# One static IP for the shared Gateway (GreenCity and Argo CD). It exists even
+# without an own domain: dev hostnames are derived from it as <ip>.sslip.io.
+resource "google_compute_global_address" "gateway" {
+  name = "${local.name}-gateway"
+}
+
 module "certificate" {
   source = "../../modules/certificate"
   count  = var.hostname == "" ? 0 : 1
