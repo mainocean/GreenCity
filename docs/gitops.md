@@ -22,16 +22,42 @@ flowchart LR
 | `deploy/argocd/install/values.yaml` | Argo CD Helm values (chart `argo-cd` 10.18.0 = Argo CD v3.6.1). Installed once by hand |
 | `deploy/argocd/projects/` | `AppProject`s: `platform` (add-ons) and `greencity` (only this repo, only `greencity-dev`/`greencity-prod`) |
 | `deploy/argocd/root.yaml` | App-of-apps, watches `deploy/argocd/` |
-| `deploy/argocd/apps/` | `external-secrets` 2.15.0, `reloader` 2.2.20, `kyverno` 3.10.0 (all pinned), `cluster-config`, `greencity-dev` (auto-sync, self-heal, prune), `greencity-prod` (manual) |
-| `deploy/cluster/` | `ClusterSecretStore` `gcp-secret-manager` (Workload Identity, no keys), Kyverno `verifyImages` policy |
+| `deploy/argocd/apps/` | `external-secrets` 2.15.0, `reloader` 2.2.20, `kyverno` 3.10.0, `cert-manager` v1.21.3 (all pinned), `cluster-config`, `greencity-dev` (auto-sync, self-heal, prune), `greencity-prod` (manual) |
+| `deploy/cluster/` | `ClusterSecretStore` `gcp-secret-manager` (Workload Identity, no keys), Kyverno `verifyImages` policy, Let's Encrypt `ClusterIssuer`s, the shared `Gateway` |
 
-Gateway API is built into GKE, so there is no ingress controller chart. cert-manager is
-not needed: certificates are Google-managed (Certificate Manager, GC-05).
+## Gateway and TLS
+
+Gateway API is built into GKE, so there is no ingress controller chart. There is one
+shared `Gateway` `greencity` in the namespace `gateway` (`deploy/cluster/gateway.yaml`):
+a global external Application Load Balancer on the reserved static IP `gc-dev-gateway`,
+listeners `http` (80) and `https` (443) for `greencity.<ip>.sslip.io`. The chart only
+adds an `HTTPRoute` to it (`gateway.create: false`); only `greencity-dev` may attach to
+the `https` listener.
+
+TLS comes from **cert-manager + Let's Encrypt**, HTTP-01 through the `http` listener.
+The `cert-manager.io/cluster-issuer` annotation on the Gateway makes cert-manager
+create the certificate `greencity-dev-tls` in `gateway`; until Let's Encrypt answers,
+a temporary self-signed one is served. Why the Gateway has its own namespace: the
+ACME solver pod (upstream image) runs next to the certificate, and Kyverno would reject
+it in `greencity-dev`. The VPC firewall lets load balancer traffic reach the solver on
+port 8089 (`infra/modules/network`).
+
+Start with `letsencrypt-staging` (untrusted, but no rate-limit risk), then change the
+annotation to `letsencrypt-prod` once the certificate is `Ready`:
+
+```bash
+kubectl -n gateway get certificate,challenge
+kubectl -n gateway describe certificate greencity-dev-tls
+curl -skv https://greencity.<ip>.sslip.io 2>&1 | grep -E 'issuer|subject'
+```
+
+The hostname follows the static IP (`tofu output dev_hostnames`); it changes only if
+dev is torn down and recreated, and then has to be updated in
+`deploy/cluster/gateway.yaml` and `greencity-chart/values-dev.yaml`.
 
 ## First install
 
-The project id `greencity-devsecops` is already filled in; replace the `example.com`
-hostnames in the chart values first.
+The project id `greencity-devsecops` and the dev hostname are already filled in.
 
 ```bash
 gcloud container clusters get-credentials gc-dev --location europe-central2-a --dns-endpoint --configuration=greencity

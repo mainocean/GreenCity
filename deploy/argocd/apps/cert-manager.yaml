@@ -1,0 +1,51 @@
+# cert-manager: TLS for the shared Gateway (deploy/cluster/gateway.yaml) from
+# Let's Encrypt, HTTP-01 through Gateway API. >= 1.18.1: HTTP-01 with Gateway
+# API was broken in 1.16.0 (cert-manager/cert-manager#7337).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-20"
+spec:
+  project: platform
+  source:
+    repoURL: https://charts.jetstack.io
+    chart: cert-manager
+    targetRevision: v1.21.3
+    helm:
+      valuesObject:
+        crds:
+          enabled: true
+          keep: true
+        # Default is kube-system, which the platform AppProject does not allow.
+        global:
+          leaderElection:
+            namespace: cert-manager
+        # Gateway API support is off by default; without it the
+        # gatewayHTTPRoute solver and the Gateway annotation do nothing.
+        config:
+          apiVersion: controller.config.cert-manager.io/v1alpha1
+          kind: ControllerConfiguration
+          enableGatewayAPI: true
+        # Helm hook Job; Argo CD health checks cover the same ground.
+        startupapicheck:
+          enabled: false
+        resources:
+          requests: { cpu: 50m, memory: 128Mi }
+          limits: { cpu: 50m, memory: 128Mi }
+        webhook:
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { cpu: 25m, memory: 64Mi }
+        cainjector:
+          resources:
+            requests: { cpu: 25m, memory: 128Mi }
+            limits: { cpu: 25m, memory: 128Mi }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]

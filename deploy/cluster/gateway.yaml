@@ -1,0 +1,79 @@
+# The only load balancer of the cluster: a global external Application Load
+# Balancer on the reserved static IP gc-dev-gateway (infra/envs/dev).
+#
+# It lives in its own namespace because cert-manager runs the ACME HTTP-01
+# solver pod next to the Certificate, and that upstream image would be rejected
+# by the Kyverno image policy in greencity-dev.
+#
+# The hostname is tofu output dev_hostnames.greencity; it changes only if the
+# static IP does (dev-down.sh + dev-up.sh).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gateway
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: greencity
+  namespace: gateway
+  annotations:
+    # cert-manager creates Certificate "greencity-dev-tls" from the https listener.
+    cert-manager.io/cluster-issuer: letsencrypt-staging
+    # A self-signed placeholder until Let's Encrypt answers, so the https
+    # listener has a Secret to load from the start.
+    cert-manager.io/issue-temporary-certificate: "true"
+spec:
+  gatewayClassName: gke-l7-global-external-managed
+  addresses:
+    - type: NamedAddress
+      value: gc-dev-gateway
+  listeners:
+    # ACME challenges (cert-manager attaches its own route here) and the
+    # redirect to HTTPS below.
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: greencity.136-82-21-126.sslip.io
+      allowedRoutes:
+        namespaces:
+          from: Same
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: greencity.136-82-21-126.sslip.io
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: greencity-dev-tls
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: greencity-dev
+---
+# Plain HTTP -> HTTPS. The solver route matches the exact path
+# /.well-known/acme-challenge/<token>, which wins over this "/" prefix.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: http-to-https
+  namespace: gateway
+spec:
+  parentRefs:
+    - name: greencity
+      sectionName: http
+  hostnames:
+    - greencity.136-82-21-126.sslip.io
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301
