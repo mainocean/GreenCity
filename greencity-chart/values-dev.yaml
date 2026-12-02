@@ -12,7 +12,7 @@ serviceAccount:
 
 config:
   # CORS / WebSocket origins (overrides the upstream list with localhost).
-  SPRING_MESSAGING_STOMP_WEBSOCKET_ALLOWED_ORIGINS: "https://dev.greencity.example.com,http://localhost:4200"
+  SPRING_MESSAGING_STOMP_WEBSOCKET_ALLOWED_ORIGINS: "https://greencity.136-82-21-126.sslip.io,http://localhost:4200"
   LOGGING_LEVEL_ROOT: INFO
   GREENCITY_BACKUP_ENABLED: "true"
   GREENCITY_BACKUP_GCS_BUCKET: gc-dev-db-backups
@@ -20,11 +20,17 @@ config:
 externalSecret:
   remoteKeyPrefix: "gc-dev-"
 
+# Only the HTTPRoute is rendered here. The Gateway, its static IP and the TLS
+# certificate (cert-manager + Let's Encrypt) live in deploy/cluster/gateway.yaml,
+# namespace "gateway": the ACME solver pod is not our signed image, so it cannot
+# run in greencity-dev where Kyverno verifies every image.
 gateway:
   enabled: true
+  create: false
+  name: greencity
+  namespace: gateway
   hostnames:
-    - dev.greencity.example.com
-  certificateMap: gc-dev-certmap
+    - greencity.136-82-21-126.sslip.io
 
 networkPolicy:
   cloudSqlCidr: 10.20.0.0/16

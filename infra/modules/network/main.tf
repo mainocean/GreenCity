@@ -101,9 +101,11 @@ resource "google_compute_firewall" "allow_lb_health_checks" {
   direction = "INGRESS"
   priority  = 1000
 
+  # 8080 app, 8081 actuator (health checks), 8089 cert-manager ACME HTTP-01
+  # solver pods behind the shared Gateway (GC-07).
   allow {
     protocol = "tcp"
-    ports    = ["8080", "8081"]
+    ports    = ["8080", "8081", "8089"]
   }
   source_ranges = ["35.191.0.0/16", "130.211.0.0/22"]
 }
