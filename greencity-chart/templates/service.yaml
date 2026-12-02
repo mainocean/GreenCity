@@ -6,8 +6,10 @@ metadata:
     {{- include "greencity.labels" . | nindent 4 }}
   {{- if .Values.gateway.enabled }}
   annotations:
-    # Container-native load balancing (NEGs) for the GKE Gateway.
-    cloud.google.com/neg: '{"exposed_ports": {"80": {}}}'
+    # Container-native load balancing (NEGs) for the GKE Gateway. Written
+    # without spaces, the way GKE rewrites it: otherwise Argo CD shows the
+    # Service as OutOfSync forever.
+    cloud.google.com/neg: '{"exposed_ports":{"80":{}}}'
   {{- end }}
 spec:
   type: ClusterIP
