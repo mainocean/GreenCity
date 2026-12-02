@@ -12,7 +12,7 @@ flowchart LR
   WIF[Workload Identity Pool 'github'<br/>only mainocean/GreenCity] -->|develop/main: artifactregistry.writer| AR[(Artifact Registry<br/>greencity, immutable tags)]
   WIF -->|impersonate| PLAN[gc-tofu-plan SA<br/>viewer + state read + KMS]
   subgraph VPC[VPC gc-dev, europe-central2]
-    GKE[GKE Standard, zonal<br/>2 x e2-standard-2, private nodes,<br/>DNS endpoint, Dataplane V2, Gateway API]
+    GKE[GKE Standard, zonal<br/>2 x e2-standard-2 Spot, private nodes,<br/>DNS endpoint, Dataplane V2, Gateway API]
     SQL[(Cloud SQL PG16<br/>private IP, SSL only,<br/>backups + PITR)]
     NAT[Cloud NAT<br/>static IP]
   end
@@ -185,19 +185,29 @@ the same credit treatment. Rough monthly cost of dev, list prices, before credit
 | Item | ~USD/month |
 |---|---|
 | GKE zonal cluster fee | 0 (free tier covers one zonal cluster) |
-| 2 nodes `e2-standard-2`, regular, 24/7, + 30 GB `pd-balanced` each | 110-120 |
+| 2 nodes `e2-standard-2` **Spot**, + 30 GB `pd-balanced` each | 45-55 |
 | Cloud SQL `db-f1-micro` + 10 GB SSD | 10-12 |
 | Cloud NAT gateway + static IP | 3-5 |
 | Global LB: one forwarding rule for the shared Gateway + its static IP | ~20 |
 | Artifact Registry, GCS, Secret Manager, KMS | < 2 |
 
-Total about $145-160/month. The environment runs 24/7 (decision of 30.11), so the
-budget has to be raised to about $170. Why two nodes (02.12): one `e2-standard-2`
+Total about $85-95/month with the nodes running 24/7; set the budget to about $100.
+Spot nodes since 03.12: Google may reclaim one at any time, the app then restarts on
+the other node or on the replacement within minutes; fine for dev, not for prod.
+At night and on long breaks dev sleeps (node pool 0, Cloud SQL stopped; nothing is
+deleted, the LB and static IPs, ~$1/day, stay):
+
+```bash
+gcloud container clusters resize gc-dev --node-pool default --num-nodes 0 --location europe-central2-a
+gcloud sql instances patch gc-dev-pg --activation-policy NEVER
+# wake up: --activation-policy ALWAYS, then --num-nodes 2 (or tofu apply)
+```
+
+Why two nodes (02.12): one `e2-standard-2`
 has ~1930m allocatable CPU; GKE system pods (Dataplane V2, DNS, logging, metadata
 server) take ~800m, Argo CD and the add-ons ~900m, and the app requests 500m, so a
-single node leaves the app `Pending` with `Insufficient cpu`. Cheaper options, not
-used now: Spot nodes (`spot_nodes = true` in the module, ~$40 less per node, but
-Google can reclaim them at any time) or `scripts/dev-down.sh` during long breaks.
+single node leaves the app `Pending` with `Insufficient cpu`. Cheapest option for long
+breaks: `scripts/dev-down.sh` (destroys everything except the state bucket and KMS key).
 
 Known accepted findings (`trivy config`): buckets use Google-managed encryption, not
 CMEK (LOW); backup bucket has no access logging (MEDIUM). Both are cost/complexity
