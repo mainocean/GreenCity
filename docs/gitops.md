@@ -73,6 +73,17 @@ kubectl apply -f deploy/argocd/root.yaml
 
 Sync waves: add-ons (`-20`) -> `cluster-config` (`-10`) -> applications (`0`).
 
+### Database: the `users` stub
+
+GreenCity shares its database with GreenCityUser, which owns the table `users`. The
+Liquibase changeset `update-greencity_user-add_email_field` copies emails from it, so
+on an empty Cloud SQL database the app crashes with `relation "users" does not exist`.
+Dev runs without GreenCityUser, so once per fresh database apply the same stub as
+locally (`local/db-init/01-users-stub.sql`) from a throw-away `psql` pod in the
+`default` namespace (Kyverno admits only signed images in `greencity-dev`), with the
+password from the `greencity-env` Secret. A shared prod database gets the real table
+from GreenCityUser and needs no stub.
+
 ## Access and hardening
 
 * The UI is **not public**: `kubectl -n argocd port-forward svc/argocd-server 8081:443`
@@ -101,6 +112,9 @@ Sync waves: add-ons (`-20`) -> `cluster-config` (`-10`) -> applications (`0`).
   syncs. PRs opened with `GITHUB_TOKEN` do not trigger other workflows, so required
   checks would never report; add a fine-grained PAT `PROMOTION_TOKEN` (this repo
   only, Contents + Pull requests: write) to make the checks run.
+* `ci.yml` does not run on a push that changes only `values-dev.yaml` or
+  `values-prod.yaml`: otherwise merging a promotion PR would build a new digest of the
+  same code and open the next promotion PR, without end.
 * **Prod:** a PR into `main` that sets the same digest in `values-prod.yaml`; after the
   merge press **Sync** on `greencity-prod`.
 * Argo CD Image Updater (digest strategy) is the alternative; it needs a Git write

@@ -7,6 +7,12 @@ on:
     branches: [develop, main]
   push:
     branches: [develop, main]
+    # A merged promotion PR changes only the pinned digest. Rebuilding on it
+    # would publish a new digest of the same code and open the next promotion
+    # PR: an endless loop. Pull requests are not filtered (required checks).
+    paths-ignore:
+      - greencity-chart/values-dev.yaml
+      - greencity-chart/values-prod.yaml
   workflow_dispatch:
 
 permissions: {}
