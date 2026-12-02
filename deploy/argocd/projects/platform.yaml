@@ -25,7 +25,10 @@ spec:
     - { group: "admissionregistration.k8s.io", kind: ValidatingWebhookConfiguration }
     - { group: "admissionregistration.k8s.io", kind: MutatingWebhookConfiguration }
     - { group: "external-secrets.io", kind: ClusterSecretStore }
+    # Legacy type: stays only so Argo CD may prune the old verify-images policy.
     - { group: "kyverno.io", kind: ClusterPolicy }
+    - { group: "policies.kyverno.io", kind: ValidatingPolicy }
+    - { group: "policies.kyverno.io", kind: ImageValidatingPolicy }
     - { group: "cert-manager.io", kind: ClusterIssuer }
     - { group: "", kind: Namespace }
   namespaceResourceWhitelist:

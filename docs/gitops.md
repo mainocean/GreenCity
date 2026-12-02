@@ -9,7 +9,7 @@ flowchart LR
   PR -->|merge| GIT[(develop)]
   GIT -->|auto-sync| DEV[greencity-dev]
   MAIN[(main)] -->|manual sync| PROD[greencity-prod]
-  KY[Kyverno verifyImages] -. admission .-> DEV
+  KY[Kyverno image policies] -. admission .-> DEV
   KY -. admission .-> PROD
   ESO[External Secrets Operator] -->|Secret Manager| DEV
   ESO --> PROD
@@ -23,7 +23,7 @@ flowchart LR
 | `deploy/argocd/projects/` | `AppProject`s: `platform` (add-ons) and `greencity` (only this repo, only `greencity-dev`/`greencity-prod`) |
 | `deploy/argocd/root.yaml` | App-of-apps, watches `deploy/argocd/` |
 | `deploy/argocd/apps/` | `external-secrets` 2.15.0, `reloader` 2.2.20, `kyverno` 3.10.0, `cert-manager` v1.21.3 (all pinned), `cluster-config`, `greencity-dev` (auto-sync, self-heal, prune), `greencity-prod` (manual) |
-| `deploy/cluster/` | `ClusterSecretStore` `gcp-secret-manager` (Workload Identity, no keys), Kyverno `verifyImages` policy, Let's Encrypt `ClusterIssuer`s, the shared `Gateway` |
+| `deploy/cluster/` | `ClusterSecretStore` `gcp-secret-manager` (Workload Identity, no keys), Kyverno image policies, Let's Encrypt `ClusterIssuer`s, the shared `Gateway` |
 
 ## Gateway and TLS
 
@@ -122,14 +122,23 @@ from GreenCityUser and needs no stub.
 
 ## Admission: only signed images
 
-Kyverno `greencity-verify-images` (Enforce) in namespaces labelled
-`image-verification=enforced`:
+Two Kyverno policies (`deploy/cluster/kyverno-verify-images.yaml`, both `Deny`) in
+namespaces labelled `image-verification=enforced`:
 
-1. images must come from `europe-central2-docker.pkg.dev/<project>/greencity/`;
-2. each image must carry a cosign **keyless** signature whose certificate identity is
+1. `ValidatingPolicy` `greencity-only-our-registry`: every container, init and
+   ephemeral container image must come from
+   `europe-central2-docker.pkg.dev/<project>/greencity/`;
+2. `ImageValidatingPolicy` `greencity-verify-images`: each container image must carry a
+   cosign **keyless** signature whose certificate identity is
    `https://github.com/mainocean/GreenCity/.github/workflows/ci.yml@refs/heads/(develop|main)`
    issued by `https://token.actions.githubusercontent.com` (recorded in Rekor);
 3. tags are rewritten to the verified digest.
+
+Both use the CEL policy types `policies.kyverno.io/v1`. Kyverno 1.20 (chart 3.10) no
+longer executes the legacy `kyverno.io/v1` `ClusterPolicy`, and the chart's install hook
+refuses to run while one exists, so on 02.12 Kyverno was not installed at all and
+nothing was enforced. The signature check looks only at images that match
+`matchImageReferences`, which is why the registry rule is a separate policy.
 
 Kyverno reads signatures from Artifact Registry as
 `ns/kyverno/sa/kyverno-admission-controller` through Workload Identity
