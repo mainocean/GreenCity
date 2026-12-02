@@ -1,56 +1,86 @@
 # Only images from our Artifact Registry, signed keyless by our CI workflow on
 # develop or main, may run in namespaces labelled image-verification=enforced
 # (greencity-dev, greencity-prod; set by Argo CD managedNamespaceMetadata).
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+#
+# policies.kyverno.io (CEL) types: Kyverno 1.20 (chart 3.10) no longer executes
+# the legacy kyverno.io ClusterPolicy, and its install hook refuses to run
+# while one exists on the cluster.
+#
+# Two policies, because the signature check only looks at images matching
+# matchImageReferences: the first rejects every other registry.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: greencity-only-our-registry
+  annotations:
+    policies.kyverno.io/title: Only the GreenCity Artifact Registry
+spec:
+  validationActions: [Deny]
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    namespaceSelector:
+      matchLabels:
+        image-verification: enforced
+  variables:
+    - name: images
+      expression: >-
+        object.spec.containers.map(c, c.image)
+        + object.spec.?initContainers.orValue([]).map(c, c.image)
+        + object.spec.?ephemeralContainers.orValue([]).map(c, c.image)
+  validations:
+    - expression: >-
+        variables.images.all(i,
+        i.startsWith('europe-central2-docker.pkg.dev/greencity-devsecops/greencity/'))
+      message: Images must come from europe-central2-docker.pkg.dev/greencity-devsecops/greencity.
+---
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
 metadata:
   name: greencity-verify-images
   annotations:
     policies.kyverno.io/title: Verify GreenCity image signatures
-    policies.kyverno.io/description: >-
-      Rejects pods whose images are not from the greencity Artifact Registry
-      repository or lack a cosign keyless signature from mainocean/GreenCity CI.
 spec:
-  validationFailureAction: Enforce
-  background: false
-  webhookTimeoutSeconds: 30
-  rules:
-    - name: only-our-registry
-      match:
-        any:
-          - resources:
-              kinds: [Pod]
-              namespaceSelector:
-                matchLabels:
-                  image-verification: enforced
-      validate:
-        message: "Images must come from europe-central2-docker.pkg.dev/greencity-devsecops/greencity."
-        pattern:
-          spec:
-            containers:
-              - image: "europe-central2-docker.pkg.dev/greencity-devsecops/greencity/*"
-            =(initContainers):
-              - image: "europe-central2-docker.pkg.dev/greencity-devsecops/greencity/*"
-    - name: signed-by-our-ci
-      match:
-        any:
-          - resources:
-              kinds: [Pod]
-              namespaceSelector:
-                matchLabels:
-                  image-verification: enforced
-      verifyImages:
-        - imageReferences:
-            - "europe-central2-docker.pkg.dev/greencity-devsecops/greencity/*"
-          mutateDigest: true
-          verifyDigest: true
-          required: true
-          imageRegistryCredentials:
-            providers: [google]
-          attestors:
-            - entries:
-                - keyless:
-                    issuer: https://token.actions.githubusercontent.com
-                    subjectRegExp: '^https://github\.com/mainocean/GreenCity/\.github/workflows/ci\.yml@refs/heads/(develop|main)$'
-                    rekor:
-                      url: https://rekor.sigstore.dev
+  validationActions: [Deny]
+  evaluation:
+    background:
+      enabled: false
+  webhookConfiguration:
+    timeoutSeconds: 30
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    namespaceSelector:
+      matchLabels:
+        image-verification: enforced
+  matchImageReferences:
+    - glob: europe-central2-docker.pkg.dev/greencity-devsecops/greencity/*
+  # Artifact Registry through Workload Identity of the admission controller.
+  credentials:
+    providers: [google]
+  validationConfigurations:
+    mutateDigest: true
+    verifyDigest: true
+    required: true
+  attestors:
+    - name: ci
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: '^https://github\.com/mainocean/GreenCity/\.github/workflows/ci\.yml@refs/heads/(develop|main)$'
+        ctlog:
+          url: https://rekor.sigstore.dev
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.ci])).all(e, e > 0)
+      message: Image is not signed by mainocean/GreenCity CI on develop or main.
