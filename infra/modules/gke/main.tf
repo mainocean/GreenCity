@@ -148,10 +148,12 @@ resource "google_container_cluster" "this" {
     }
   }
 
+  # GKE requires at least 48h of maintenance availability in any 32-day
+  # window: 8h on each weekend day gives about 64h (4h gave only about 32h).
   maintenance_policy {
     recurring_window {
-      start_time = "2026-01-03T01:00:00Z"
-      end_time   = "2026-01-03T05:00:00Z"
+      start_time = "2026-01-03T00:00:00Z"
+      end_time   = "2026-01-03T08:00:00Z"
       recurrence = "FREQ=WEEKLY;BYDAY=SA,SU"
     }
   }
@@ -199,5 +201,11 @@ resource "google_container_node_pool" "default" {
 
 output "name" { value = google_container_cluster.this.name }
 output "location" { value = google_container_cluster.this.location }
-output "workload_pool" { value = "${var.project_id}.svc.id.goog" }
 output "dns_endpoint" { value = google_container_cluster.this.control_plane_endpoints_config[0].dns_endpoint_config[0].endpoint }
+
+# The <project>.svc.id.goog pool exists only once the cluster does. depends_on
+# makes the IAM bindings that use it (ESO, Kyverno, app SA) wait for the cluster.
+output "workload_pool" {
+  value      = "${var.project_id}.svc.id.goog"
+  depends_on = [google_container_cluster.this]
+}

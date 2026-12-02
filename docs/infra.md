@@ -36,10 +36,44 @@ flowchart LR
 | `infra/modules/cloudsql` | PostgreSQL 16, Enterprise, `db-f1-micro`, private IP only, `ENCRYPTED_ONLY`, automated backups + PITR (7 days), deletion protection, `cloudsql.iam_authentication=on`, connection/lock/temp-file logging |
 | `infra/modules/storage` | Backup bucket: uniform access, public access prevention, versioning, delete after 30 days |
 | `infra/modules/secrets` | Secret Manager containers `gc-dev-*`, user-managed replication in the region |
-| `infra/modules/iam` | (a) GitHub WIF pool/provider, (b) read-only plan SA, (c) ESO secret access, (d) app GSA |
+| `infra/modules/iam` | (a) GitHub WIF pool/provider, (b) read-only plan SA, (c) ESO secret access and Kyverno registry read (GC-07), (d) app GSA |
 | `infra/modules/apikeys` | Optional: the two Google Maps keys with restrictions in code |
 | `infra/modules/certificate` | Optional, only for an own domain: Google-managed certificate and certificate map |
 | `infra/envs/dev` | Composes the modules for dev and reserves the global static IP of the shared Gateway (output `dev_hostnames`: `greencity.<ip>.sslip.io`, `argocd.<ip>.sslip.io`). `prod` is a copy with `manage_shared = false` |
+
+## Files
+
+Every OpenTofu root (`bootstrap`, `envs/dev`) uses the same split: `versions.tf`
+pins tools and configures state, `variables.tf` declares inputs, `main.tf` holds
+the resources, `outputs.tf` exposes values for other steps.
+
+| File | In git | Purpose |
+|---|---|---|
+| `infra/.gitignore` | yes | Keeps local state, plans, `*.tfvars` and `*_override.tf` out of git |
+| `infra/.tflint.hcl` | yes | TFLint config for CI: recommended Terraform rules + Google ruleset 0.40.0 |
+| `infra/bootstrap/.gitignore` | yes | Extra ignores for the phase-1 helpers (`local_override.tf`, `terraform.tfvars`) |
+| `infra/bootstrap/versions.tf` | yes | OpenTofu and provider versions, client-side state/plan encryption with the KMS key, `google` provider with default labels |
+| `infra/bootstrap/backend.tf` | yes | Remote state in `gs://<project>-tofu-state`, prefix `bootstrap` |
+| `infra/bootstrap/variables.tf` | yes | Inputs: project, region, prefix, admin member, org id, billing account, budget, GitHub repository/owner id, billing account for the inventory |
+| `infra/bootstrap/main.tf` | yes | APIs, KMS key ring and key (adopted with `import` blocks), state bucket, org policies, optional budget |
+| `infra/bootstrap/inventory.tf` | yes | GC-19: separate WIF pool `github-readonly` for one workflow on `develop`, read-only inventory SA with narrow viewer roles, `billing_export` BigQuery dataset ([gcp-inventory.md](gcp-inventory.md)) |
+| `infra/bootstrap/outputs.tf` | yes | Project number, state bucket name, KMS key id, inventory WIF provider and SA |
+| `infra/bootstrap/terraform.tfvars.example` | yes | Template for `terraform.tfvars` |
+| `infra/bootstrap/.terraform.lock.hcl` | yes | Provider checksums, so every machine and CI get the same provider build |
+| `infra/bootstrap/terraform.tfvars` | no | Real values for this project (copied from the example) |
+| `infra/bootstrap/.terraform/` | no | Downloaded providers and backend metadata, recreated by `tofu init` |
+| `infra/envs/dev/versions.tf` | yes | Same as bootstrap, plus the backend: state prefix `envs/dev` in the same bucket |
+| `infra/envs/dev/variables.tf` | yes | Inputs for dev: zone, GKE mode, deletion protection, SQL tier, DB password version, own domain, Maps keys |
+| `infra/envs/dev/main.tf` | yes | Wires the modules together for dev, lists the Secret Manager secret names, reserves the Gateway static IP |
+| `infra/envs/dev/outputs.tf` | yes | Values for GitHub variables, `kubectl`, the Helm chart and Argo CD (WIF provider, registry URL, cluster, IPs, hostnames) |
+| `infra/envs/dev/terraform.tfvars.example` | yes | Template for `terraform.tfvars` |
+| `infra/envs/dev/.terraform.lock.hcl` | yes | Provider checksums for dev (`google`, `random`) |
+| `infra/modules/<name>/main.tf` | yes | One file per module: variables, resources and outputs together (see the table above) |
+
+`infra/bootstrap/.terraform/terraform.tfstate` is **not** the infrastructure state,
+despite the name. It only records which backend `tofu init` configured (`gcs`,
+prefix `bootstrap`) and holds no resources. The real state is
+`gs://greencity-devsecops-tofu-state/bootstrap/default.tfstate`, KMS-encrypted.
 
 Versions: OpenTofu >= 1.11 (CI pins 1.13.9), `hashicorp/google` 8.10.0,
 `hashicorp/random` 3.9.1; `.terraform.lock.hcl` is committed for linux_amd64,
