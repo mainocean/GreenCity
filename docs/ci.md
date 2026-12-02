@@ -38,7 +38,7 @@ Required checks for the rulesets (GC-02): `gitleaks / diff`, `maven / verify`,
 | Scanner | What | Fails the build on |
 |---|---|---|
 | Maven `verify` | unit tests, checkstyle, JaCoCo | any failure |
-| Trivy `fs` | dependencies, IaC/Helm/Dockerfile misconfig, secrets | CRITICAL (fixable); HIGH is shown in the job summary only |
+| Trivy `fs` | dependencies (`--offline-scan`: POMs only from the restored `~/.m2`, no Maven Central calls), IaC/Helm/Dockerfile misconfig, secrets | CRITICAL (fixable); HIGH is shown in the job summary only |
 | Trivy `image` | OS and Java packages in the runtime image, secrets in layers | CRITICAL (fixable) |
 | Gitleaks | secrets in new commits | any finding |
 | CodeQL | Java and Actions SAST | alerts in the Security tab (not blocking yet) |

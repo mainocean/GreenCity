@@ -119,9 +119,12 @@ jobs:
         with:
           persist-credentials: false
 
-      # Trivy resolves pom.xml parents/BOMs from ~/.m2 first and only then from
-      # Maven Central. Restoring the Maven cache (same key as the maven job)
-      # avoids Maven Central rate limits (429 Too Many Requests).
+      # Trivy resolves pom.xml parents/BOMs from ~/.m2 (restored here, same key
+      # as the maven job). The scan runs with --offline-scan: otherwise Trivy
+      # also fetches POMs of versions Maven's conflict resolution dropped (never
+      # in ~/.m2) straight from Maven Central, which rate-limits runner IPs
+      # (429 Too Many Requests). Dropped versions are not in the build, and the
+      # image scan checks the jars that really ship.
       - name: Restore Maven cache for Trivy
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -136,7 +139,7 @@ jobs:
       # minimum; SARIF and tables are rendered from the JSON with `trivy convert`.
       - name: Scan repository (vuln, misconfig, secret)
         run: |
-          "${RUNNER_TEMP}/trivy/trivy" fs --quiet --scanners vuln,misconfig,secret \
+          "${RUNNER_TEMP}/trivy/trivy" fs --quiet --offline-scan --scanners vuln,misconfig,secret \
             --skip-dirs legacy --ignorefile .trivyignore.yaml --format json --output trivy-fs.json .
 
       - name: Convert to SARIF
