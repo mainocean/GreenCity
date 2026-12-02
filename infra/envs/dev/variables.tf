@@ -27,9 +27,15 @@ variable "manage_shared" {
 }
 
 variable "gke_mode" {
-  description = "standard (default: zonal, one regular e2-standard-2 node, running 24/7) or autopilot."
+  description = "standard (default: zonal, regular e2-standard-2 nodes, running 24/7) or autopilot."
   type        = string
   default     = "standard"
+}
+
+variable "node_count" {
+  description = "Nodes in the Standard pool. Two: one e2-standard-2 has ~1930m allocatable CPU, and GKE system pods + Argo CD + add-ons already request ~1700m of it."
+  type        = number
+  default     = 2
 }
 
 variable "deletion_protection" {

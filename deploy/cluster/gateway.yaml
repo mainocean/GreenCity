@@ -17,12 +17,10 @@ kind: Gateway
 metadata:
   name: greencity
   namespace: gateway
-  annotations:
-    # cert-manager creates Certificate "greencity-dev-tls" from the https listener.
-    cert-manager.io/cluster-issuer: letsencrypt-staging
-    # A self-signed placeholder until Let's Encrypt answers, so the https
-    # listener has a Secret to load from the start.
-    cert-manager.io/issue-temporary-certificate: "true"
+  # No cert-manager annotations here: the Certificate is declared explicitly
+  # below. The gateway-shim does not pass issue-temporary-certificate on, and
+  # GKE refuses to program the whole Gateway (also the http listener the ACME
+  # challenge needs) while the https Secret is missing (GWCER102): a deadlock.
 spec:
   gatewayClassName: gke-l7-global-external-managed
   addresses:
@@ -77,3 +75,24 @@ spec:
           requestRedirect:
             scheme: https
             statusCode: 301
+---
+# TLS for the https listener. issue-temporary-certificate makes cert-manager
+# write a self-signed certificate into the Secret right away, so GKE can program
+# the load balancer; Let's Encrypt then answers the HTTP-01 challenge through
+# the http listener and the real certificate replaces the temporary one.
+# Staging first; switch issuerRef to letsencrypt-prod once this is Ready.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: greencity-dev-tls
+  namespace: gateway
+  annotations:
+    cert-manager.io/issue-temporary-certificate: "true"
+spec:
+  secretName: greencity-dev-tls
+  dnsNames:
+    - greencity.136-82-21-126.sslip.io
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: letsencrypt-staging
