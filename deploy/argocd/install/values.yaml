@@ -50,10 +50,13 @@ applicationSet:
 # Requests stay small (they are what the node reserves). CPU limits are higher:
 # with limit = request the repo server needed up to 30 s per Helm chart and
 # timed out (DeadlineExceeded), and the controller sat at its 250m ceiling.
+# The controller's memory limit is 1Gi: syncing Kyverno (dozens of large CRDs,
+# server-side apply) took it past 512Mi, it was OOMKilled 11 times and the
+# sync never finished.
 controller:
   resources:
     requests: { cpu: 250m, memory: 512Mi }
-    limits: { cpu: "1", memory: 512Mi }
+    limits: { cpu: "1", memory: 1Gi }
 repoServer:
   resources:
     requests: { cpu: 100m, memory: 256Mi }
