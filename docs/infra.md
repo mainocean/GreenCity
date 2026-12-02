@@ -12,7 +12,7 @@ flowchart LR
   WIF[Workload Identity Pool 'github'<br/>only mainocean/GreenCity] -->|develop/main: artifactregistry.writer| AR[(Artifact Registry<br/>greencity, immutable tags)]
   WIF -->|impersonate| PLAN[gc-tofu-plan SA<br/>viewer + state read + KMS]
   subgraph VPC[VPC gc-dev, europe-central2]
-    GKE[GKE Standard, zonal<br/>1 x e2-standard-2, private node,<br/>DNS endpoint, Dataplane V2, Gateway API]
+    GKE[GKE Standard, zonal<br/>2 x e2-standard-2, private nodes,<br/>DNS endpoint, Dataplane V2, Gateway API]
     SQL[(Cloud SQL PG16<br/>private IP, SSL only,<br/>backups + PITR)]
     NAT[Cloud NAT<br/>static IP]
   end
@@ -185,16 +185,19 @@ the same credit treatment. Rough monthly cost of dev, list prices, before credit
 | Item | ~USD/month |
 |---|---|
 | GKE zonal cluster fee | 0 (free tier covers one zonal cluster) |
-| Node `e2-standard-2`, regular, 24/7, + 30 GB `pd-balanced` | 55-60 |
+| 2 nodes `e2-standard-2`, regular, 24/7, + 30 GB `pd-balanced` each | 110-120 |
 | Cloud SQL `db-f1-micro` + 10 GB SSD | 10-12 |
 | Cloud NAT gateway + static IP | 3-5 |
 | Global LB: one forwarding rule for the shared Gateway + its static IP | ~20 |
 | Artifact Registry, GCS, Secret Manager, KMS | < 2 |
 
-Total about $90-100/month. The environment runs 24/7 (decision of 30.11), so the
-budget has to be raised from $10 to about $110. Cheaper options, not used now: a
-Spot node (`spot_nodes = true` in the module, ~$40 less, but Google can reclaim
-it at any time) or `scripts/dev-down.sh` during long breaks.
+Total about $145-160/month. The environment runs 24/7 (decision of 30.11), so the
+budget has to be raised to about $170. Why two nodes (02.12): one `e2-standard-2`
+has ~1930m allocatable CPU; GKE system pods (Dataplane V2, DNS, logging, metadata
+server) take ~800m, Argo CD and the add-ons ~900m, and the app requests 500m, so a
+single node leaves the app `Pending` with `Insufficient cpu`. Cheaper options, not
+used now: Spot nodes (`spot_nodes = true` in the module, ~$40 less per node, but
+Google can reclaim them at any time) or `scripts/dev-down.sh` during long breaks.
 
 Known accepted findings (`trivy config`): buckets use Google-managed encryption, not
 CMEK (LOW); backup bucket has no access logging (MEDIUM). Both are cost/complexity

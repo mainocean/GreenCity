@@ -47,12 +47,14 @@ notifications:
 applicationSet:
   replicas: 1
 
-# Autopilot bills by requests; keep them explicit and small.
+# Requests stay small (they are what the node reserves). CPU limits are higher:
+# with limit = request the repo server needed up to 30 s per Helm chart and
+# timed out (DeadlineExceeded), and the controller sat at its 250m ceiling.
 controller:
   resources:
     requests: { cpu: 250m, memory: 512Mi }
-    limits: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "1", memory: 512Mi }
 repoServer:
   resources:
     requests: { cpu: 100m, memory: 256Mi }
-    limits: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: "1", memory: 256Mi }

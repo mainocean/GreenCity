@@ -42,6 +42,7 @@ module "gke" {
   region              = var.region
   zone                = var.zone
   mode                = var.gke_mode
+  node_count          = var.node_count
   network_id          = module.network.network_id
   subnet_id           = module.network.subnet_id
   deletion_protection = var.deletion_protection

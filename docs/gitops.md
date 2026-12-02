@@ -35,15 +35,19 @@ adds an `HTTPRoute` to it (`gateway.create: false`); only `greencity-dev` may at
 the `https` listener.
 
 TLS comes from **cert-manager + Let's Encrypt**, HTTP-01 through the `http` listener.
-The `cert-manager.io/cluster-issuer` annotation on the Gateway makes cert-manager
-create the certificate `greencity-dev-tls` in `gateway`; until Let's Encrypt answers,
-a temporary self-signed one is served. Why the Gateway has its own namespace: the
+The `Certificate` `greencity-dev-tls` is declared explicitly in `gateway.yaml` with
+`cert-manager.io/issue-temporary-certificate: "true"`: cert-manager writes a
+self-signed certificate into the Secret at once, and the Let's Encrypt one replaces it.
+Not the `cert-manager.io/cluster-issuer` annotation on the Gateway: its shim does not
+pass the temporary-certificate flag on, and GKE does not program any listener of a
+Gateway whose TLS Secret is missing (`GWCER102`), so the HTTP-01 challenge could never
+reach the solver (seen on 02.12). Why the Gateway has its own namespace: the
 ACME solver pod (upstream image) runs next to the certificate, and Kyverno would reject
 it in `greencity-dev`. The VPC firewall lets load balancer traffic reach the solver on
 port 8089 (`infra/modules/network`).
 
 Start with `letsencrypt-staging` (untrusted, but no rate-limit risk), then change the
-annotation to `letsencrypt-prod` once the certificate is `Ready`:
+certificate's `issuerRef` to `letsencrypt-prod` once it is `Ready`:
 
 ```bash
 kubectl -n gateway get certificate,challenge
