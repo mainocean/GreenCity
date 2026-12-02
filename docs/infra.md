@@ -29,7 +29,7 @@ flowchart LR
 
 | Path | What |
 |---|---|
-| `infra/bootstrap/` | Project-wide, run once: APIs, KMS key ring + key for state encryption, state bucket, org policies (if an organization exists), budget |
+| `infra/bootstrap/` | Project-wide, run once: APIs, KMS key ring + key for state encryption, state bucket, org policies (if an organization exists), budget, read-only inventory identity + `billing_export` dataset (GC-19, [gcp-inventory.md](gcp-inventory.md)) |
 | `infra/modules/network` | Custom VPC, GKE subnet with secondary ranges, Private Google Access, Cloud Router + Cloud NAT with a reserved IP, explicit deny-all ingress, LB health-check allow, VPC Flow Logs (20% sampling), Private Service Access range |
 | `infra/modules/gke` | Standard zonal (default: one regular `e2-standard-2` node in `europe-central2-a`) or Autopilot; private nodes, DNS-based control-plane endpoint (IP endpoint off), `REGULAR` channel, Gateway API, Security Posture basic, dedicated node SA, weekend maintenance window |
 | `infra/modules/artifact_registry` | Docker repo `greencity`, immutable tags, delete untagged after 14 days, keep last 20 |
@@ -54,9 +54,10 @@ the resources, `outputs.tf` exposes values for other steps.
 | `infra/bootstrap/.gitignore` | yes | Extra ignores for the phase-1 helpers (`local_override.tf`, `terraform.tfvars`) |
 | `infra/bootstrap/versions.tf` | yes | OpenTofu and provider versions, client-side state/plan encryption with the KMS key, `google` provider with default labels |
 | `infra/bootstrap/backend.tf` | yes | Remote state in `gs://<project>-tofu-state`, prefix `bootstrap` |
-| `infra/bootstrap/variables.tf` | yes | Inputs: project, region, prefix, admin member, org id, billing account, budget |
+| `infra/bootstrap/variables.tf` | yes | Inputs: project, region, prefix, admin member, org id, billing account, budget, GitHub repository/owner id, billing account for the inventory |
 | `infra/bootstrap/main.tf` | yes | APIs, KMS key ring and key (adopted with `import` blocks), state bucket, org policies, optional budget |
-| `infra/bootstrap/outputs.tf` | yes | Project number, state bucket name, KMS key id |
+| `infra/bootstrap/inventory.tf` | yes | GC-19: separate WIF pool `github-readonly` for one workflow on `develop`, read-only inventory SA with narrow viewer roles, `billing_export` BigQuery dataset ([gcp-inventory.md](gcp-inventory.md)) |
+| `infra/bootstrap/outputs.tf` | yes | Project number, state bucket name, KMS key id, inventory WIF provider and SA |
 | `infra/bootstrap/terraform.tfvars.example` | yes | Template for `terraform.tfvars` |
 | `infra/bootstrap/.terraform.lock.hcl` | yes | Provider checksums, so every machine and CI get the same provider build |
 | `infra/bootstrap/terraform.tfvars` | no | Real values for this project (copied from the example) |
