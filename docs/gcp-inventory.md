@@ -22,6 +22,7 @@ flowchart LR
 | WIF pool `github-readonly`, provider, SA `gc-inventory`, its roles, dataset `billing_export` | `infra/bootstrap/inventory.tf` |
 | Report generator (also runs locally) | `scripts/gcp-inventory.sh` |
 | Workflow, job `gcp / inventory` | `.github/workflows/gcp-inventory.yml` |
+| Daily cost e-mail (also prints locally) | `scripts/gcp-cost-email.sh` |
 
 ## Security model
 
@@ -129,3 +130,43 @@ point it at `greencity-devsecops.billing_export` only.
 * API: `gh api 'repos/mainocean/GreenCity/actions/workflows/gcp-inventory.yml/runs?per_page=1'`,
   then `gh api repos/mainocean/GreenCity/actions/runs/<id>/artifacts` and download the
   `gcp-inventory` artifact.
+
+## Daily cost e-mail
+
+After the inventory, the same job sends a short plain-text e-mail: yesterday and
+month to date (cost and what you actually pay after credits), trial credit used
+since the export started and an estimate of what is left, this month by service,
+and the last 7 days. Days are counted in Kyiv time. The job runs at 05:23 UTC, i.e.
+about 07:23 in winter and 08:23 in summer in Kyiv.
+
+It goes out through Gmail SMTP (`smtps://smtp.gmail.com:465`) with an
+[app password](https://myaccount.google.com/apppasswords) of the sending Gmail
+account (it needs 2-Step Verification). Three repository secrets, set by the owner;
+`gh secret set` prompts for the value, so it stays out of the shell history:
+
+```bash
+gh secret set COST_EMAIL_SMTP_USER -R mainocean/GreenCity
+gh secret set COST_EMAIL_SMTP_PASSWORD -R mainocean/GreenCity
+gh secret set COST_EMAIL_TO -R mainocean/GreenCity
+```
+
+Until all three exist the step prints `skipped` and the job stays green. Before
+the billing export has a table, the e-mail still arrives and says why there are no
+numbers. Like the WIF token, the secrets reach only this workflow on `develop`
+(scheduled or dispatched runs; pull requests from forks never get secrets).
+
+What the public log shows: `sent` or `skipped`, nothing else. The addresses and the
+password are passed to `curl` through a `0600` netrc file, not on the command line.
+
+The numbers are an estimate, not an invoice: the export starts on the day it was
+enabled, Google adds usage with a delay of up to a day, and the console
+(**Billing -> Overview**) has the exact remaining credit. Set `TRIAL_CREDIT` in the
+step's `env` if the starting credit is not 300.
+
+Locally, the same text without sending:
+
+```bash
+CLOUDSDK_ACTIVE_CONFIG_NAME=greencity scripts/gcp-cost-email.sh greencity-devsecops
+```
+
+Stop the e-mails: `gh secret delete COST_EMAIL_SMTP_PASSWORD -R mainocean/GreenCity`.

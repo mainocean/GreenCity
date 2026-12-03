@@ -59,3 +59,15 @@ jobs:
           path: ${{ runner.temp }}/gcp-inventory.md
           retention-days: 3
           if-no-files-found: error
+
+      # Short cost summary to the owner's inbox. Skipped (job still green) until
+      # the three COST_EMAIL_* secrets exist; the script prints only "sent" or
+      # "skipped", never an address.
+      - name: E-mail cost summary
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          SEND: "true"
+          SMTP_USER: ${{ secrets.COST_EMAIL_SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.COST_EMAIL_SMTP_PASSWORD }}
+          MAIL_TO: ${{ secrets.COST_EMAIL_TO }}
+        run: bash scripts/gcp-cost-email.sh
