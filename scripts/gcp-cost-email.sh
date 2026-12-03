@@ -23,6 +23,10 @@ if [ "$SEND" = "true" ] && { [ -z "${SMTP_USER:-}" ] || [ -z "${SMTP_PASSWORD:-}
   exit 0
 fi
 
+# Google shows app passwords as "abcd efgh ijkl mnop"; netrc splits on spaces.
+SMTP_PASSWORD="${SMTP_PASSWORD:-}"
+SMTP_PASSWORD="${SMTP_PASSWORD// /}"
+
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 

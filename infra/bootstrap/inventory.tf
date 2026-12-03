@@ -12,7 +12,6 @@
 
 locals {
   inventory_workflow_ref = "${var.github_repository}/.github/workflows/gcp-inventory.yml@refs/heads/develop"
-  inventory_subject      = "repo:${var.github_repository}:ref:refs/heads/develop"
 
   inventory_project_roles = [
     "roles/cloudasset.viewer",               # one search over all resources (metadata)
@@ -66,7 +65,11 @@ resource "google_service_account" "inventory" {
 resource "google_service_account_iam_member" "inventory_wif" {
   service_account_id = google_service_account.inventory.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.inventory.name}/subject/${local.inventory_subject}"
+  # By attribute, not by the exact `sub`: this repository uses GitHub's immutable
+  # subject (repo:<owner>@<id>/<repo>@<id>:...), so a principal:// on the plain
+  # "repo:owner/repo:ref:..." string never matches (403 getAccessToken, 03.12).
+  # Only tokens that pass the provider's attribute_condition reach this binding.
+  member = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.inventory.name}/attribute.ref/refs/heads/develop"
 }
 
 resource "google_project_iam_member" "inventory" {
