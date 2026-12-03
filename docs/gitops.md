@@ -25,6 +25,23 @@ flowchart LR
 | `deploy/argocd/apps/` | `external-secrets` 2.15.0, `reloader` 2.2.20, `kyverno` 3.10.0, `cert-manager` v1.21.3 (all pinned), `cluster-config`, `greencity-dev` (auto-sync, self-heal, prune), `greencity-prod` (manual) |
 | `deploy/cluster/` | `ClusterSecretStore` `gcp-secret-manager` (Workload Identity, no keys), Kyverno image policies, Let's Encrypt `ClusterIssuer`s, the shared `Gateway` |
 
+## Applications
+
+![Argo CD: what each Application does](images/argocd-apps.png)
+
+| Application | Project | Source | What it does |
+|---|---|---|---|
+| `root` | platform | `deploy/argocd` | App of apps: reads `deploy/argocd/` in this repo and creates every other Application |
+| `cert-manager` | platform | chart `cert-manager` v1.21.3 | Issues and renews Let's Encrypt TLS certificates, so the site is served over HTTPS |
+| `external-secrets` | platform | chart `external-secrets` 2.15.0 | Copies secrets (DB password, API keys) from GCP Secret Manager into Kubernetes Secrets |
+| `reloader` | platform | chart `reloader` 2.2.20 | Restarts pods when their Secrets or ConfigMaps change |
+| `kyverno` | platform | chart `kyverno` 3.10.0 | Image gate: admits only images from our Artifact Registry, signed by our CI |
+| `cluster-config` | platform | `deploy/cluster` | Cluster settings: the `Gateway` (the only load balancer), `ClusterIssuer`s, `ClusterSecretStore`, Kyverno policies |
+| `greencity-dev` | greencity | `greencity-chart`, branch `develop` | The GreenCity app in dev, synced automatically |
+| `greencity-prod` | greencity | `greencity-chart`, branch `main` | The GreenCity app in prod, synced only by hand with the Sync button |
+
+The add-ons (`sync-wave: -20`) come up first, then `cluster-config` (`-10`), then the app.
+
 ## Gateway and TLS
 
 Gateway API is built into GKE, so there is no ingress controller chart. There is one
