@@ -117,7 +117,6 @@ resource "google_org_policy_policy" "bool" {
   for_each = var.org_id == "" ? toset([]) : toset([
     "iam.disableServiceAccountKeyCreation",
     "iam.disableServiceAccountKeyUpload",
-    "storage.publicAccessPrevention",
     "sql.restrictPublicIp",
     "compute.requireOsLogin",
   ])
@@ -130,6 +129,53 @@ resource "google_org_policy_policy" "bool" {
       enforce = "TRUE"
     }
   }
+}
+
+# Public access prevention stays enforced for every bucket except the ones
+# tagged public-assets=true (GC-21: user images that browsers load directly).
+# The tag key lives in this project, so only project owners can attach it.
+resource "google_tags_tag_key" "public_assets" {
+  count = var.org_id == "" ? 0 : 1
+
+  parent      = "projects/${var.project_id}"
+  short_name  = "public-assets"
+  description = "Exception from storage.publicAccessPrevention: the bucket may be public-read."
+}
+
+resource "google_tags_tag_value" "public_assets" {
+  count = var.org_id == "" ? 0 : 1
+
+  parent      = google_tags_tag_key.public_assets[0].id
+  short_name  = "true"
+  description = "Public-read bucket (user images only)."
+}
+
+resource "google_org_policy_policy" "public_access_prevention" {
+  count = var.org_id == "" ? 0 : 1
+
+  name   = "projects/${var.project_id}/policies/storage.publicAccessPrevention"
+  parent = "projects/${var.project_id}"
+
+  spec {
+    rules {
+      condition {
+        title       = "public-assets"
+        description = "Buckets tagged public-assets=true may grant public read."
+        expression  = "resource.matchTag('${var.project_id}/public-assets', 'true')"
+      }
+      enforce = "FALSE"
+    }
+    rules {
+      enforce = "TRUE"
+    }
+  }
+
+  depends_on = [google_tags_tag_value.public_assets]
+}
+
+moved {
+  from = google_org_policy_policy.bool["storage.publicAccessPrevention"]
+  to   = google_org_policy_policy.public_access_prevention[0]
 }
 
 resource "google_billing_budget" "monthly" {
