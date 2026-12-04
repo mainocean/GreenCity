@@ -60,6 +60,12 @@ variable "app_service_account" {
   default = "greencity"
 }
 variable "backup_bucket" { type = string }
+variable "user_service_account" {
+  description = "Kubernetes service account of GreenCityUser in app_namespace (GC-21)."
+  type        = string
+  default     = "greencity-user"
+}
+variable "user_files_bucket" { type = string }
 
 locals {
   pool_name = "projects/${var.project_number}/locations/global/workloadIdentityPools/github"
@@ -197,6 +203,26 @@ resource "google_storage_bucket_iam_member" "app_backup" {
   member = google_service_account.app.member
 }
 
+# --- (e) GreenCityUser identity (user files in GCS, GC-21) ---------------------
+
+resource "google_service_account" "user" {
+  account_id   = "${var.prefix}-user"
+  display_name = "GreenCityUser application (${var.app_namespace})"
+}
+
+resource "google_service_account_iam_member" "user_wi" {
+  service_account_id = google_service_account.user.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "serviceAccount:${var.workload_pool}[${var.app_namespace}/${var.user_service_account}]"
+}
+
+# objectUser: create, read, overwrite and delete objects; no bucket settings, no IAM.
+resource "google_storage_bucket_iam_member" "user_files" {
+  bucket = var.user_files_bucket
+  role   = "roles/storage.objectUser"
+  member = google_service_account.user.member
+}
+
 output "github_wif_provider" {
   value = var.manage_shared ? google_iam_workload_identity_pool_provider.github[0].name : ""
 }
@@ -204,3 +230,4 @@ output "plan_service_account" {
   value = var.manage_shared ? google_service_account.plan[0].email : ""
 }
 output "app_service_account" { value = google_service_account.app.email }
+output "user_service_account" { value = google_service_account.user.email }

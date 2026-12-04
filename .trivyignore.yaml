@@ -60,3 +60,12 @@ misconfigurations:
     statement: >-
       State bucket: OpenTofu encrypts the state client-side with the Cloud KMS key
       before upload, so a bucket CMEK would only re-encrypt ciphertext.
+  - id: GCP-0001
+    paths: ["modules/user_files/main.tf", "infra/modules/user_files/main.tf"]
+    statement: >-
+      Intentional (GC-21): user images are loaded by browsers through permanent links
+      stored in the database. allUsers get only roles/storage.legacyObjectReader
+      (read an object by its random UUID name, no listing); only gc-user writes,
+      and GreenCityUser accepts PNG, JPEG, GIF and WebP only (checked by magic bytes).
+      The project policy storage.publicAccessPrevention allows this one bucket via
+      the public-assets=true tag; every other bucket stays enforced.

@@ -20,6 +20,7 @@ flowchart LR
   GKE -- egress --> NAT --> MAPS[Google Maps APIs<br/>backend key IP-restricted]
   GKE -- ESO via Workload Identity --> SM[(Secret Manager<br/>gc-dev-*)]
   GKE -- app GSA gc-app --> GCS[(GCS gc-dev-db-backups<br/>30-day lifecycle)]
+  GKE -- user GSA gc-user --> UF[(GCS gc-dev-user-files<br/>public read, tag public-assets)]
   AR --> GKE
   LB[Global external ALB<br/>one shared Gateway, static IP<br/>TLS: cert-manager + Let's Encrypt] --> GKE
   STATE[(GCS tofu state<br/>versioned)] --- KMS[Cloud KMS key<br/>state encryption]
@@ -35,8 +36,9 @@ flowchart LR
 | `infra/modules/artifact_registry` | Docker repo `greencity`, immutable tags, delete untagged after 14 days, keep last 20 |
 | `infra/modules/cloudsql` | PostgreSQL 16, Enterprise, `db-f1-micro`, private IP only, `ENCRYPTED_ONLY`, automated backups + PITR (7 days), deletion protection, `cloudsql.iam_authentication=on`, connection/lock/temp-file logging |
 | `infra/modules/storage` | Backup bucket: uniform access, public access prevention, versioning, delete after 30 days |
+| `infra/modules/user_files` | GC-21: bucket for user images written by GreenCityUser. Tagged `public-assets=true`, `allUsers` get `roles/storage.legacyObjectReader` (read an object by link, no listing), no lifecycle deletion |
 | `infra/modules/secrets` | Secret Manager containers `gc-dev-*`, user-managed replication in the region |
-| `infra/modules/iam` | (a) GitHub WIF pool/provider, (b) read-only plan SA, (c) ESO secret access and Kyverno registry read (GC-07), (d) app GSA |
+| `infra/modules/iam` | (a) GitHub WIF pool/provider, (b) read-only plan SA, (c) ESO secret access and Kyverno registry read (GC-07), (d) app GSA, (e) GreenCityUser GSA `gc-user` (Workload Identity for `greencity-user`, `roles/storage.objectUser` on the user files bucket) |
 | `infra/modules/apikeys` | Optional: the two Google Maps keys with restrictions in code |
 | `infra/modules/certificate` | Optional, only for an own domain: Google-managed certificate and certificate map |
 | `infra/envs/dev` | Composes the modules for dev and reserves the global static IP of the shared Gateway (output `dev_hostnames`: `greencity.<ip>.sslip.io`, `argocd.<ip>.sslip.io`). `prod` is a copy with `manage_shared = false` |
@@ -165,6 +167,17 @@ The project is in the organization `mainoceanm-demo-devops-org` (created by Goog
 sign-up), so set `org_id` and the policies apply. `org_id` set: bootstrap enforces `iam.disableServiceAccountKeyCreation`,
 `iam.disableServiceAccountKeyUpload`, `storage.publicAccessPrevention`,
 `sql.restrictPublicIp`, `compute.requireOsLogin` on the project.
+
+`storage.publicAccessPrevention` has one exception (GC-21): buckets tagged
+`public-assets=true` may be public-read. The tag key is created by bootstrap in the
+project itself, so only project owners can attach it, and only
+`gc-dev-user-files` (user images that browsers load by permanent links) carries
+it. Every other bucket, an untagged new one included, stays enforced. Check:
+
+```bash
+gcloud org-policies describe storage.publicAccessPrevention --project=greencity-devsecops --configuration=greencity
+gcloud resource-manager tags bindings list --parent=//storage.googleapis.com/projects/_/buckets/gc-dev-user-files --location=europe-central2 --configuration=greencity
+```
 
 **No organization** (not the case here, kept for other setups): org policies
 cannot be set on a project without an organization. Equivalent manual practice:

@@ -88,6 +88,26 @@ module "backups" {
   region = var.region
 }
 
+# Tag public-assets=true from infra/bootstrap: the only way past the project's
+# storage.publicAccessPrevention policy.
+data "google_tags_tag_key" "public_assets" {
+  parent     = "projects/${var.project_id}"
+  short_name = "public-assets"
+}
+
+data "google_tags_tag_value" "public_assets" {
+  parent     = data.google_tags_tag_key.public_assets.id
+  short_name = "true"
+}
+
+module "user_files" {
+  source = "../../modules/user_files"
+
+  name             = "${local.name}-user-files"
+  region           = var.region
+  public_tag_value = data.google_tags_tag_value.public_assets.id
+}
+
 module "iam" {
   source = "../../modules/iam"
 
@@ -102,6 +122,7 @@ module "iam" {
   eso_secret_ids               = module.secrets.ids
   app_namespace                = local.app_namespace
   backup_bucket                = module.backups.name
+  user_files_bucket            = module.user_files.name
 }
 
 module "maps_keys" {
