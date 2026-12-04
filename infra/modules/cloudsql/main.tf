@@ -126,6 +126,12 @@ resource "google_sql_database_instance" "this" {
     }
   }
 
+  # GC-20: scripts/dev-pause.sh stops the instance (activation policy NEVER) and
+  # dev-resume.sh starts it (ALWAYS). Tofu leaves that switch to the scripts.
+  lifecycle {
+    ignore_changes = [settings[0].activation_policy]
+  }
+
   depends_on = [var.psa_connection]
 }
 

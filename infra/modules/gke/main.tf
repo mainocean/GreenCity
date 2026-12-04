@@ -197,6 +197,13 @@ resource "google_container_node_pool" "default" {
       enable_integrity_monitoring = true
     }
   }
+
+  # GC-20: scripts/dev-pause.sh scales the pool to 0 and dev-resume.sh back up.
+  # node_count is applied when the pool is created; after that the scripts own it,
+  # so a paused stand is not "drift" that the next apply would silently wake up.
+  lifecycle {
+    ignore_changes = [node_count]
+  }
 }
 
 output "name" { value = google_container_cluster.this.name }
