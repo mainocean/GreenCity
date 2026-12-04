@@ -48,8 +48,10 @@ All SARIF reports land in **Security -> Code scanning**.
 ## Publishing (push to `develop`/`main` only)
 
 1. Workload Identity Federation token for this repository and ref
-   (the pool only trusts `mainocean/GreenCity`, owner id `110060521`; only
-   `refs/heads/develop` and `refs/heads/main` may write to Artifact Registry).
+   (the pool trusts `mainocean/GreenCity` and, since GC-21, `mainocean/GreenCityUser`,
+   owner id `110060521`. Writing to Artifact Registry is bound to repository@ref pairs:
+   `mainocean/GreenCity@refs/heads/develop`, `mainocean/GreenCity@refs/heads/main`
+   and `mainocean/GreenCityUser@refs/heads/dev`, which pushes the image `user`).
 2. `gcloud auth configure-docker <region>-docker.pkg.dev`.
 3. Build and push `<region>-docker.pkg.dev/<project>/<repo>/app:<git-sha>` with a
    BuildKit SBOM and `provenance: mode=max`. Tags are immutable; everything downstream

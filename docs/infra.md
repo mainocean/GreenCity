@@ -9,7 +9,7 @@ flowchart LR
     A[Actions: ci.yml] -- OIDC --> WIF
     P[Actions: infra.yml plan] -- OIDC --> WIF
   end
-  WIF[Workload Identity Pool 'github'<br/>only mainocean/GreenCity] -->|develop/main: artifactregistry.writer| AR[(Artifact Registry<br/>greencity, immutable tags)]
+  WIF[Workload Identity Pool 'github'<br/>mainocean/GreenCity, GreenCityUser] -->|repo@branch: artifactregistry.writer| AR[(Artifact Registry<br/>greencity, immutable tags)]
   WIF -->|impersonate| PLAN[gc-tofu-plan SA<br/>viewer + state read + KMS]
   subgraph VPC[VPC gc-dev, europe-central2]
     GKE[GKE Standard, zonal<br/>2 x e2-standard-2 Spot, private nodes,<br/>DNS endpoint, Dataplane V2, Gateway API]
@@ -38,7 +38,7 @@ flowchart LR
 | `infra/modules/storage` | Backup bucket: uniform access, public access prevention, versioning, delete after 30 days |
 | `infra/modules/user_files` | GC-21: bucket for user images written by GreenCityUser. Tagged `public-assets=true`, `allUsers` get `roles/storage.legacyObjectReader` (read an object by link, no listing), no lifecycle deletion |
 | `infra/modules/secrets` | Secret Manager containers `gc-dev-*`, user-managed replication in the region |
-| `infra/modules/iam` | (a) GitHub WIF pool/provider, (b) read-only plan SA, (c) ESO secret access and Kyverno registry read (GC-07), (d) app GSA, (e) GreenCityUser GSA `gc-user` (Workload Identity for `greencity-user`, `roles/storage.objectUser` on the user files bucket) |
+| `infra/modules/iam` | (a) GitHub WIF pool/provider (GreenCity and GreenCityUser; Artifact Registry write per repository@branch), (b) read-only plan SA, (c) ESO secret access and Kyverno registry read (GC-07), (d) app GSA, (e) GreenCityUser GSA `gc-user` (Workload Identity for `greencity-user`, `roles/storage.objectUser` on the user files bucket) |
 | `infra/modules/apikeys` | Optional: the two Google Maps keys with restrictions in code |
 | `infra/modules/certificate` | Optional, only for an own domain: Google-managed certificate and certificate map |
 | `infra/envs/dev` | Composes the modules for dev and reserves the global static IP of the shared Gateway (output `dev_hostnames`: `greencity.<ip>.sslip.io`, `argocd.<ip>.sslip.io`). `prod` is a copy with `manage_shared = false` |
