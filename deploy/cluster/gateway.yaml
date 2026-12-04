@@ -80,7 +80,8 @@ spec:
 # write a self-signed certificate into the Secret right away, so GKE can program
 # the load balancer; Let's Encrypt then answers the HTTP-01 challenge through
 # the http listener and the real certificate replaces the temporary one.
-# Staging first; switch issuerRef to letsencrypt-prod once this is Ready.
+# Staging was Ready on 02.12; since 04.12 the certificate comes from letsencrypt-prod
+# (trusted by browsers, needed for the demo). Back to staging only to debug issuance.
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
@@ -95,4 +96,4 @@ spec:
   issuerRef:
     group: cert-manager.io
     kind: ClusterIssuer
-    name: letsencrypt-staging
+    name: letsencrypt-prod
