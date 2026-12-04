@@ -23,9 +23,19 @@ variable "github_owner_id" {
   type        = string
   default     = "110060521"
 }
+variable "extra_repositories" {
+  description = "Other repositories of the same owner whose workflows may use the pool (GC-21: GreenCityUser)."
+  type        = list(string)
+  default     = ["mainocean/GreenCityUser"]
+}
 variable "publish_refs" {
-  type    = list(string)
-  default = ["refs/heads/develop", "refs/heads/main"]
+  description = "<repository>@<ref> pairs that may push images. A ref alone is not enough: every repository in the pool has its own develop/main."
+  type        = list(string)
+  default = [
+    "mainocean/GreenCity@refs/heads/develop",
+    "mainocean/GreenCity@refs/heads/main",
+    "mainocean/GreenCityUser@refs/heads/dev",
+  ]
 }
 variable "artifact_registry_repository" {
   description = "Repository resource id (projects/.../repositories/greencity)."
@@ -78,7 +88,7 @@ resource "google_iam_workload_identity_pool" "github" {
 
   workload_identity_pool_id = "github"
   display_name              = "GitHub Actions"
-  description               = "OIDC tokens from GitHub Actions for ${var.github_repository} only"
+  description               = "OIDC tokens from GitHub Actions for ${join(", ", concat([var.github_repository], var.extra_repositories))} only"
 }
 
 resource "google_iam_workload_identity_pool_provider" "github" {
@@ -93,23 +103,25 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "attribute.repository"          = "assertion.repository"
     "attribute.repository_owner_id" = "assertion.repository_owner_id"
     "attribute.ref"                 = "assertion.ref"
+    "attribute.repository_ref"      = "assertion.repository + '@' + assertion.ref"
   }
 
   # Tokens from any other repository or owner are rejected outright.
-  attribute_condition = "assertion.repository_owner_id == '${var.github_owner_id}' && assertion.repository == '${var.github_repository}'"
+  attribute_condition = "assertion.repository_owner_id == '${var.github_owner_id}' && assertion.repository in ${jsonencode(concat([var.github_repository], var.extra_repositories))}"
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
   }
 }
 
-# Only pushes to develop/main may publish images, and only to this repository.
+# Only the listed repository@branch pairs may publish images (GreenCity
+# develop/main, GreenCityUser dev). PRs and other branches only build.
 resource "google_artifact_registry_repository_iam_member" "publish" {
   for_each = var.manage_shared ? toset(var.publish_refs) : toset([])
 
   repository = var.artifact_registry_repository
   role       = "roles/artifactregistry.writer"
-  member     = "principalSet://iam.googleapis.com/${local.pool_name}/attribute.ref/${each.value}"
+  member     = "principalSet://iam.googleapis.com/${local.pool_name}/attribute.repository_ref/${each.value}"
 
   depends_on = [google_iam_workload_identity_pool_provider.github]
 }
