@@ -194,14 +194,22 @@ the same credit treatment. Rough monthly cost of dev, list prices, before credit
 Total about $85-95/month with the nodes running 24/7; set the budget to about $100.
 Spot nodes since 03.12: Google may reclaim one at any time, the app then restarts on
 the other node or on the replacement within minutes; fine for dev, not for prod.
-At night and on long breaks dev sleeps (node pool 0, Cloud SQL stopped; nothing is
-deleted, the LB and static IPs, ~$1/day, stay):
+At night and on long breaks dev sleeps (GC-20): node pool 0, Cloud SQL stopped.
+Nothing is deleted: the database, the secrets, the certificate and the static IP
+(so the same `*.sslip.io` address) stay; the LB rule, IPs, NAT and the SQL disk
+keep costing ~$1/day.
 
 ```bash
-gcloud container clusters resize gc-dev --node-pool default --num-nodes 0 --location europe-central2-a
-gcloud sql instances patch gc-dev-pg --activation-policy NEVER
-# wake up: --activation-policy ALWAYS, then --num-nodes 2 (or tofu apply)
+scripts/dev-pause.sh      # node pool -> 0, Cloud SQL -> NEVER; ~1-2 min
+scripts/dev-resume.sh     # Cloud SQL -> ALWAYS, node pool -> 2, waits for Argo CD,
+                          # prints the URLs and the HTTP status; ~10-15 min
 ```
+
+Both switches are outside Tofu: the node pool ignores `node_count` and Cloud SQL
+ignores `activation_policy` (`lifecycle.ignore_changes`), so `tofu plan` on a
+paused stand shows no changes and an `apply` does not wake it up. `node_count`
+still sets the pool size when the pool is created; to change it later, pass the
+number to `dev-resume.sh` (for example `scripts/dev-resume.sh 3`).
 
 Why two nodes (02.12): one `e2-standard-2`
 has ~1930m allocatable CPU; GKE system pods (Dataplane V2, DNS, logging, metadata
