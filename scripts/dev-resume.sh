@@ -2,9 +2,11 @@
 # GC-20: wakes dev up after scripts/dev-pause.sh:
 #   1. Cloud SQL activation policy ALWAYS (the app needs the database first);
 #   2. node pool "default" -> 2 nodes (or the number given as $1);
-#   3. waits for the nodes, then for every auto-synced Argo CD application
-#      to be Synced and Healthy (greencity-prod syncs by hand, it is skipped);
-#   4. prints the addresses and the HTTP status of GreenCity over HTTPS.
+#   3. waits for the nodes, the Argo CD controller, every auto-synced Argo CD
+#      application (greencity-prod syncs by hand, it is skipped) and the
+#      GreenCity rollout. Application statuses survive the pause unchanged,
+#      so they are read only after the controller runs again;
+#   4. waits until GreenCity answers over HTTPS and prints the addresses.
 # Usage: scripts/dev-resume.sh [nodes]
 set -euo pipefail
 
@@ -36,6 +38,8 @@ until [ "$(kubectl get nodes --no-headers 2>/dev/null | grep -c ' Ready ')" -ge 
   echo "waiting for $NODES Ready nodes"; sleep 10
 done
 kubectl get nodes
+kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=10m
+sleep 30 # one reconcile, so the statuses below are fresh, not from before the pause
 
 # Name and state of every Application with automated sync that is not yet
 # Synced/Healthy; empty output means everything is up.
@@ -60,11 +64,17 @@ for _ in $(seq 1 60); do # up to 20 minutes
   sleep 20
 done
 [ -z "$left" ] || echo "WARNING: still not ready after 20 min: $(echo "$left" | tr '\n' ' ')" >&2
+kubectl -n greencity-dev rollout status deployment/greencity --timeout=15m
 
 echo "== 4/4 addresses"
 ip="$(gcloud compute addresses describe "$GATEWAY_IP_NAME" --global --format='value(address)')"
 app="greencity.${ip//./-}.sslip.io"
-argocd="argocd.${ip//./-}.sslip.io"
-code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://$app/" || true)"
+code=000
+for _ in $(seq 1 30); do # the load balancer needs a few minutes for new backends
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://$app/" || true)"
+  case "$code" in 2??|3??) break ;; esac
+  echo "waiting for https://$app (HTTP $code)"; sleep 20
+done
 echo "GreenCity: https://$app  (HTTP $code)"
-echo "Argo CD:   https://$argocd"
+echo "Argo CD is not public (docs/gitops.md):"
+echo "  kubectl -n argocd port-forward svc/argocd-server 8081:443  ->  https://localhost:8081"
