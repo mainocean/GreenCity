@@ -14,19 +14,26 @@ replicaCount: 1
 
 containerPort: 8060
 
+probes:
+  # 10s x 60 = up to 10 minutes, for a start while the node is busy.
+  startupFailureThreshold: 60
+
 serviceAccount:
   # Workload Identity binding in infra/modules/iam (KSA greencity-dev/greencity-user).
   name: greencity-user
   gcpServiceAccount: gc-user@greencity-devsecops.iam.gserviceaccount.com
 
-# Smaller than GreenCity: no Liquibase of 240 changesets, few users in dev.
+# Small request so the pod fits next to GreenCity on two e2-standard-2 nodes.
+# The CPU limit is higher than the request (Burstable, standard GKE, not
+# Autopilot): with a 250m limit the Spring context alone took 205 s to start
+# and the startup probe killed the pod before it was ready.
 resources:
   requests:
     cpu: 250m
     memory: 1Gi
     ephemeral-storage: 1Gi
   limits:
-    cpu: 250m
+    cpu: "1"
     memory: 1Gi
     ephemeral-storage: 1Gi
 
