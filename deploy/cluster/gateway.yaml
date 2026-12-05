@@ -5,8 +5,12 @@
 # solver pod next to the Certificate, and that upstream image would be rejected
 # by the Kyverno image policy in greencity-dev.
 #
-# The hostname is tofu output dev_hostnames.greencity; it changes only if the
-# static IP does (dev-down.sh + dev-up.sh).
+# The hostnames are tofu output dev_hostnames (greencity, greencity_user); they
+# change only if the static IP does (dev-down.sh + dev-up.sh).
+#
+# GC-21: GreenCityUser has its own hostname and https listener. The http
+# listener takes every <name>.<ip>.sslip.io, so the ACME solver route of each
+# Certificate attaches to it (the ClusterIssuers point at sectionName http).
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -32,7 +36,7 @@ spec:
     - name: http
       protocol: HTTP
       port: 80
-      hostname: greencity.136-82-21-126.sslip.io
+      hostname: "*.136-82-21-126.sslip.io"
       allowedRoutes:
         namespaces:
           from: Same
@@ -45,6 +49,21 @@ spec:
         certificateRefs:
           - kind: Secret
             name: greencity-dev-tls
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: greencity-dev
+    - name: https-user
+      protocol: HTTPS
+      port: 443
+      hostname: greencity-user.136-82-21-126.sslip.io
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: greencity-user-dev-tls
       allowedRoutes:
         namespaces:
           from: Selector
@@ -65,6 +84,7 @@ spec:
       sectionName: http
   hostnames:
     - greencity.136-82-21-126.sslip.io
+    - greencity-user.136-82-21-126.sslip.io
   rules:
     - matches:
         - path:
@@ -93,6 +113,23 @@ spec:
   secretName: greencity-dev-tls
   dnsNames:
     - greencity.136-82-21-126.sslip.io
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: letsencrypt-prod
+---
+# GC-21: the same flow for the GreenCityUser hostname.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: greencity-user-dev-tls
+  namespace: gateway
+  annotations:
+    cert-manager.io/issue-temporary-certificate: "true"
+spec:
+  secretName: greencity-user-dev-tls
+  dnsNames:
+    - greencity-user.136-82-21-126.sslip.io
   issuerRef:
     group: cert-manager.io
     kind: ClusterIssuer

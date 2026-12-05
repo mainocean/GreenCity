@@ -33,6 +33,12 @@ The chart strips the prefix with `externalSecret.remoteKeyPrefix` (`gc-dev-`).
 | `google-map-api-key` | `GOOGLE_MAP_API_KEY` | OpenTofu (optional) or owner | browser key, referrer-restricted |
 | `open-ai-api-key` | `OPEN_AI_API_KEY` | owner | |
 | `client-address`, `greencity-server-address`, `greencityuser-server-address`, `greencity-ubs-server-address` | same, UPPER_SNAKE | owner | not secret, kept here to keep one source |
+| `user-datasource-url`, `user-datasource-username`, `user-datasource-password` | `DATASOURCE_*` of GreenCityUser | OpenTofu (`cloudsql_database`) | own database `greencity_user` on the same instance (GC-21); password write-only |
+| `testers-sign-in-token` | `TESTERS_SIGN_IN_TOKEN` (GreenCityUser) | OpenTofu, write-only | key for `POST /api/testers/sign-in`; bump `testers_token_version` to rotate |
+
+GreenCityUser also reads `jwt-secret-key` (shared on purpose: GreenCity checks
+the tokens it issues), `mail-*`, `system-email-address`, `google-api-key` and the
+address secrets above; the mapping is in `greencity-chart/values-user-dev.yaml`.
 
 Adding a value without leaving it in shell history:
 

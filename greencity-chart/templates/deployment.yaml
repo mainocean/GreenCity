@@ -65,7 +65,7 @@ spec:
               drop: ["ALL"]
           ports:
             - name: http
-              containerPort: 8080
+              containerPort: {{ .Values.containerPort }}
               protocol: TCP
             - name: management
               containerPort: {{ .Values.managementPort }}

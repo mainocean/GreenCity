@@ -1,5 +1,6 @@
-# Only images from our Artifact Registry, signed keyless by our CI workflow on
-# develop or main, may run in namespaces labelled image-verification=enforced
+# Only images from our Artifact Registry, signed keyless by our CI workflows
+# (GreenCity on develop or main, GreenCityUser on dev), may run in namespaces
+# labelled image-verification=enforced
 # (greencity-dev, greencity-prod; set by Argo CD managedNamespaceMetadata).
 #
 # policies.kyverno.io (CEL) types: Kyverno 1.20 (chart 3.10) no longer executes
@@ -77,10 +78,11 @@ spec:
         keyless:
           identities:
             - issuer: https://token.actions.githubusercontent.com
-              subjectRegExp: '^https://github\.com/mainocean/GreenCity/\.github/workflows/ci\.yml@refs/heads/(develop|main)$'
+              # GreenCity CI on develop/main, GreenCityUser CI on dev (GC-21).
+              subjectRegExp: '^https://github\.com/mainocean/(GreenCity/\.github/workflows/ci\.yml@refs/heads/(develop|main)|GreenCityUser/\.github/workflows/ci\.yml@refs/heads/dev)$'
         ctlog:
           url: https://rekor.sigstore.dev
   validations:
     - expression: >-
         images.containers.map(image, verifyImageSignatures(image, [attestors.ci])).all(e, e > 0)
-      message: Image is not signed by mainocean/GreenCity CI on develop or main.
+      message: Image is not signed by mainocean/GreenCity CI (develop, main) or mainocean/GreenCityUser CI (dev).

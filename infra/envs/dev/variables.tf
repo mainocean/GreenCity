@@ -61,6 +61,18 @@ variable "db_password_version" {
   default     = 1
 }
 
+variable "user_db_password_version" {
+  description = "Increase by one to rotate the GreenCityUser database password (GC-21)."
+  type        = number
+  default     = 1
+}
+
+variable "testers_token_version" {
+  description = "Increase by one to rotate the GreenCityUser tester sign-in key (GC-21)."
+  type        = number
+  default     = 1
+}
+
 variable "hostname" {
   description = "Own domain for a Google-managed certificate (optional). Empty: dev uses <ip>.sslip.io with cert-manager."
   type        = string

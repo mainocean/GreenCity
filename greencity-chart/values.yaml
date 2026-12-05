@@ -28,6 +28,9 @@ serviceAccount:
   # App GSA, e.g. gc-app@greencity-devsecops.iam.gserviceaccount.com. Needed for GCS backups.
   gcpServiceAccount: ""
 
+# Application port (server.port): 8080 for GreenCity, 8060 for GreenCityUser.
+containerPort: 8080
+
 # Actuator port (management.server.port). Not exposed through any Service.
 managementPort: 8081
 
@@ -118,6 +121,8 @@ gateway:
   namespace: ""
   className: gke-l7-global-external-managed
   hostnames: []
+  # Listener of the Gateway the HTTPRoute attaches to (one per hostname).
+  sectionName: https
   # Certificate Manager certificate map with a Google-managed certificate.
   certificateMap: ""
   # Reserved global static IP name (compute address), optional.
