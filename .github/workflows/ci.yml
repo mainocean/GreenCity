@@ -13,6 +13,8 @@ on:
     paths-ignore:
       - greencity-chart/values-dev.yaml
       - greencity-chart/values-prod.yaml
+      # GC-21: the GreenCityUser digest; its image is built in its own repository.
+      - greencity-chart/values-user-dev.yaml
   workflow_dispatch:
 
 permissions: {}

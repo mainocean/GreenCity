@@ -11,7 +11,7 @@ spec:
       {{- with .Values.gateway.namespace }}
       namespace: {{ . }}
       {{- end }}
-      sectionName: https
+      sectionName: {{ .Values.gateway.sectionName | default "https" }}
   hostnames:
     {{- toYaml (required "gateway.hostnames is required" .Values.gateway.hostnames) | nindent 4 }}
   rules:

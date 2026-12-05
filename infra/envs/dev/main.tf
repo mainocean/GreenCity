@@ -18,6 +18,11 @@ locals {
     "greencity-server-address",
     "greencityuser-server-address",
     "greencity-ubs-server-address",
+    # GC-21: GreenCityUser's own database and its tester sign-in key.
+    "user-datasource-url",
+    "user-datasource-username",
+    "user-datasource-password",
+    "testers-sign-in-token",
   ]
 }
 
@@ -79,6 +84,34 @@ module "cloudsql" {
     username = module.secrets.ids["datasource-username"]
     password = module.secrets.ids["datasource-password"]
   }
+}
+
+module "user_db" {
+  source = "../../modules/cloudsql_database"
+
+  instance_name    = module.cloudsql.instance_name
+  private_ip       = module.cloudsql.private_ip
+  database         = "greencity_user"
+  db_user          = "greencity_user"
+  password_version = var.user_db_password_version
+  secret_ids = {
+    url      = module.secrets.ids["user-datasource-url"]
+    username = module.secrets.ids["user-datasource-username"]
+    password = module.secrets.ids["user-datasource-password"]
+  }
+}
+
+# Key for POST /api/testers/sign-in of GreenCityUser (it also checks the
+# tester's password). Random, written only through a write-only attribute.
+ephemeral "random_password" "testers_sign_in_token" {
+  length  = 48
+  special = false
+}
+
+resource "google_secret_manager_secret_version" "testers_sign_in_token" {
+  secret                 = module.secrets.ids["testers-sign-in-token"]
+  secret_data_wo         = ephemeral.random_password.testers_sign_in_token.result
+  secret_data_wo_version = var.testers_token_version
 }
 
 module "backups" {

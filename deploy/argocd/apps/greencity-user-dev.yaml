@@ -1,0 +1,23 @@
+# GC-21: GreenCityUser (login, users, user files) next to GreenCity in
+# greencity-dev. Same chart, second release with its own values file. The
+# namespace, its Pod Security and image-verification labels are owned by the
+# greencity-dev app, so this one neither creates nor labels it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: greencity-user-dev
+  namespace: argocd
+spec:
+  project: greencity
+  source:
+    repoURL: https://github.com/mainocean/GreenCity.git
+    targetRevision: develop
+    path: greencity-chart
+    helm:
+      releaseName: greencity-user
+      valueFiles: [values-user-dev.yaml]
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: greencity-dev
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }

@@ -1,0 +1,94 @@
+# GreenCityUser in dev (GC-21): login, users and user files. The same hardened
+# chart as GreenCity, released a second time as "greencity-user" into
+# greencity-dev by the Argo CD app deploy/argocd/apps/greencity-user-dev.yaml.
+# The image is built and signed by mainocean/GreenCityUser CI on dev; the
+# digest is pinned here by hand until that repository gets a promotion job.
+nameOverride: greencity-user
+
+image:
+  repository: europe-central2-docker.pkg.dev/greencity-devsecops/greencity/user
+  digest: "sha256:6aa8366ec25db05226de3f9ced57ec890cae5e9c1124bee00e79fd505aac0214"
+  tag: ""
+
+replicaCount: 1
+
+containerPort: 8060
+
+serviceAccount:
+  # Workload Identity binding in infra/modules/iam (KSA greencity-dev/greencity-user).
+  name: greencity-user
+  gcpServiceAccount: gc-user@greencity-devsecops.iam.gserviceaccount.com
+
+# Smaller than GreenCity: no Liquibase of 240 changesets, few users in dev.
+resources:
+  requests:
+    cpu: 250m
+    memory: 1Gi
+    ephemeral-storage: 1Gi
+  limits:
+    cpu: 250m
+    memory: 1Gi
+    ephemeral-storage: 1Gi
+
+# Merged into config from values.yaml: MAIL_*, CACHE_*, MULTIPART_*, TOMCAT_*
+# and WEBCLIENT_* come from there unchanged. GreenCity-only switches are set
+# off explicitly at the end.
+config:
+  MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+  # spring-rabbit is on the classpath but unused; no broker exists.
+  MANAGEMENT_HEALTH_RABBIT_ENABLED: "false"
+  LIQUIBASE_ENABLED: "true"
+  LIQUIBASE_CHANGE_LOG: classpath:db/changelog/db.changelog-master.xml
+  JPA_HIBERNATE_DDL_AUTO: none
+  JPA_SHOW_SQL: "false"
+  DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
+  LOGGING_LEVEL_ROOT: INFO
+  LOGGING_FILE_PATH: /app/logs
+  LOGGING_FILE_NAME: /app/logs/greencity-user.log
+  JWT_ACCESS_TOKEN_EXPIRATION_MINUTES: "120"
+  JWT_REFRESH_TOKEN_EXPIRATION_MINUTES: "1440"
+  JWT_VERIFY_EMAIL_EXPIRATION_HOURS: "24"
+  BRUTE_FORCE_MAX_ATTEMPTS: "5"
+  BRUTE_FORCE_BLOCK_TIME_MINUTES: "15"
+  SPRING_MESSAGING_STOMP_WEBSOCKET_ALLOWED_ORIGINS: "https://greencity.136-82-21-126.sslip.io,https://greencity-user.136-82-21-126.sslip.io,http://localhost:4200"
+  # User files (avatars) in the public-read bucket from infra/modules/user_files.
+  GREENCITY_FILES_ENABLED: "true"
+  GREENCITY_FILES_GCS_BUCKET: gc-dev-user-files
+  ECONEWS_RELEVANCE_ENABLED: "false"
+  GREENCITY_BACKUP_ENABLED: "false"
+
+externalSecret:
+  remoteKeyPrefix: "gc-dev-"
+  # Own database on the same Cloud SQL instance (user-datasource-*). The JWT
+  # key is shared on purpose: GreenCity verifies the tokens GreenCityUser issues.
+  data:
+    - { env: DATASOURCE_URL, remoteKey: user-datasource-url }
+    - { env: DATASOURCE_USERNAME, remoteKey: user-datasource-username }
+    - { env: DATASOURCE_PASSWORD, remoteKey: user-datasource-password }
+    - { env: JWT_SECRET_KEY, remoteKey: jwt-secret-key }
+    - { env: TESTERS_SIGN_IN_TOKEN, remoteKey: testers-sign-in-token }
+    - { env: MAIL_USERNAME, remoteKey: mail-username }
+    - { env: MAIL_PASSWORD, remoteKey: mail-password }
+    - { env: SYSTEM_EMAIL_ADDRESS, remoteKey: system-email-address }
+    - { env: SENDER_EMAIL_ADDRESS, remoteKey: system-email-address }
+    - { env: GREEN_OFFICE_EMAIL_ADDRESS, remoteKey: system-email-address }
+    - { env: TG_BOT_FEEDBACKS_EMAIL_ADDRESS, remoteKey: system-email-address }
+    - { env: GOOGLE_API_KEY, remoteKey: google-api-key }
+    - { env: CLIENT_ADDRESS, remoteKey: client-address }
+    - { env: GREENCITY_SERVER_ADDRESS, remoteKey: greencity-server-address }
+    - { env: GREENCITY_UBS_SERVER_ADDRESS, remoteKey: greencity-ubs-server-address }
+
+# Own hostname and listener on the shared Gateway (deploy/cluster/gateway.yaml):
+# the browser is sent here for /management/login, and GreenCityUser paths such
+# as /management/** overlap with GreenCity's, so one hostname cannot serve both.
+gateway:
+  enabled: true
+  create: false
+  name: greencity
+  namespace: gateway
+  sectionName: https-user
+  hostnames:
+    - greencity-user.136-82-21-126.sslip.io
+
+networkPolicy:
+  cloudSqlCidr: 10.20.0.0/16

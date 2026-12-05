@@ -60,10 +60,10 @@ jobs:
           echo "${TRIVY_SHA256}  ${tv}" | sha256sum -c -
           tar -xzf "${tv}" trivy
 
-      - name: helm lint --strict (default, dev, prod)
+      - name: helm lint --strict (default, dev, user-dev, prod)
         run: |
           set -euo pipefail
-          for env in "" values-dev.yaml values-prod.yaml; do
+          for env in "" values-dev.yaml values-user-dev.yaml values-prod.yaml; do
             extra=()
             [ -n "${env}" ] && extra=(-f "greencity-chart/${env}")
             helm lint --strict greencity-chart "${extra[@]}" -f greencity-chart/ci/lint-values.yaml
@@ -72,8 +72,8 @@ jobs:
       - name: helm template | kubeconform -strict
         run: |
           set -euo pipefail
-          for env in dev prod; do
-            helm template gc greencity-chart -n "greencity-${env}" \
+          for env in dev user-dev prod; do
+            helm template gc greencity-chart -n "greencity-${env#user-}" \
               -f "greencity-chart/values-${env}.yaml" -f greencity-chart/ci/lint-values.yaml \
               > "${RUNNER_TEMP}/render-${env}.yaml"
           done
