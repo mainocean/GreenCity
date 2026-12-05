@@ -7,7 +7,7 @@ nameOverride: greencity-user
 
 image:
   repository: europe-central2-docker.pkg.dev/greencity-devsecops/greencity/user
-  digest: "sha256:61a24a4da36b5fac29063a98c35a0f30219be319b4f25248215811fbe46bc585"
+  digest: "sha256:9366d03064e08810010116dfbd7b1e9f5b9ff7f84a3466345998c237a1063213"
   tag: ""
 
 replicaCount: 1
