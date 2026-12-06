@@ -7,8 +7,14 @@ name: gcp-inventory
 
 on:
   workflow_dispatch:
+  # The cost e-mail should land at 09:00 Kyiv. GitHub starts scheduled runs late
+  # under load (45 min to 9 h seen) or drops them, so the first run starts early
+  # and waits for 09:00, and two backups send only if no e-mail went out today.
+  # Times in UTC: Kyiv is UTC+2 in winter, UTC+3 in summer.
   schedule:
-    - cron: "23 5 * * *" # daily, before the working day in Europe
+    - cron: "17 5 * * *" # 07:17 Kyiv in winter: waits until 09:00
+    - cron: "43 7 * * *" # 09:43 Kyiv in winter: backup
+    - cron: "13 11 * * *" # 13:13 Kyiv in winter: backup
 
 permissions: {}
 
@@ -17,9 +23,61 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Scheduled runs only: wait for 09:00 Kyiv, then go on only if no run of this
+  # workflow has sent the e-mail since midnight Kyiv. Manual runs always go on.
+  # Runs before Google auth, so the 1 h WIF token does not expire while waiting.
+  gate:
+    name: gcp / schedule gate
+    if: ${{ github.ref == 'refs/heads/develop' && vars.GCP_INVENTORY_SA != '' && vars.GCP_INVENTORY_WIF_PROVIDER != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      actions: read
+    outputs:
+      go: ${{ steps.check.outputs.go }}
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - name: Wait until 09:00 Kyiv
+        if: ${{ github.event_name == 'schedule' }}
+        run: |
+          now="$(date +%s)"
+          target="$(TZ=Europe/Kyiv date -d 'today 09:00' +%s)"
+          if [ "$now" -lt "$target" ]; then
+            echo "waiting $(( (target - now) / 60 )) min until 09:00 Europe/Kyiv"
+            sleep "$(( target - now ))"
+          fi
+
+      - name: Already sent today?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          if [ "$EVENT" != "schedule" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          midnight="$(TZ=Europe/Kyiv date -d 'today 00:00' +%s)"
+          since="$(date -u -d "@${midnight}" +%Y-%m-%dT%H:%M:%SZ)"
+          runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/gcp-inventory.yml/runs?status=success&created=%3E%3D${since}&per_page=50" \
+            --jq ".workflow_runs[] | select(.id != ${RUN_ID}) | .id")"
+          for run in $runs; do
+            if gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/jobs" \
+              --jq '.jobs[].steps[] | select(.name == "E-mail cost summary" and .conclusion == "success") | .name' | grep -q .; then
+              echo "already sent today by run ${run}"
+              echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+          done
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
   inventory:
     name: gcp / inventory
-    if: ${{ github.ref == 'refs/heads/develop' && vars.GCP_INVENTORY_SA != '' && vars.GCP_INVENTORY_WIF_PROVIDER != '' }}
+    needs: gate
+    if: ${{ needs.gate.outputs.go == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

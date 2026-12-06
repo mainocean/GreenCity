@@ -88,7 +88,7 @@ course Google account that owns the GCP project (not a personal account), as in
    ```
 
 3. Run it once: `gh workflow run gcp-inventory.yml --ref develop`, then open the
-   run's summary. After that it runs daily at 05:23 UTC.
+   run's summary. After that it runs daily and e-mails at 09:00 Kyiv time (see below).
 
 Locally, with your own (broader) rights:
 `CLOUDSDK_ACTIVE_CONFIG_NAME=greencity scripts/gcp-inventory.sh greencity-devsecops`.
@@ -136,8 +136,25 @@ point it at `greencity-devsecops.billing_export` only.
 After the inventory, the same job sends a short plain-text e-mail: yesterday and
 month to date (cost and what you actually pay after credits), trial credit used
 since the export started and an estimate of what is left, this month by service,
-and the last 7 days. Days are counted in Kyiv time. The job runs at 05:23 UTC, i.e.
-about 07:23 in winter and 08:23 in summer in Kyiv.
+and the last 7 days. Days are counted in Kyiv time.
+
+The e-mail goes out at 09:00 Kyiv time. GitHub starts scheduled runs late under
+load (from 45 minutes to 9 hours was seen) or drops them, so the workflow has three
+schedules and a `gcp / schedule gate` job in front of the inventory:
+
+| Schedule (UTC) | Kyiv, winter / summer | What the gate does |
+|---|---|---|
+| `17 5 * * *` | 07:17 / 08:17 | waits until 09:00 Kyiv, then lets the job run |
+| `43 7 * * *` | 09:43 / 10:43 | backup |
+| `13 11 * * *` | 13:13 / 14:13 | backup |
+
+Before going on, the gate asks the Actions API (`actions: read`, the run's own
+token) whether a successful run of this workflow since midnight Kyiv already has a
+successful `E-mail cost summary` step. If so, the run ends there, so there is at
+most one scheduled e-mail a day. The wait happens before the Google sign-in, so the
+one-hour WIF token cannot expire while waiting. A manual run
+(`gh workflow run gcp-inventory.yml --ref develop`) skips the gate and always
+sends, which is how to get the e-mail at once when GitHub is late.
 
 It goes out through Gmail SMTP (`smtps://smtp.gmail.com:465`) with an
 [app password](https://myaccount.google.com/apppasswords) of the sending Gmail
