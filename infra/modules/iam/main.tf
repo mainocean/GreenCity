@@ -76,6 +76,11 @@ variable "user_service_account" {
   default     = "greencity-user"
 }
 variable "user_files_bucket" { type = string }
+variable "llm_gateway_principal" {
+  description = "Kubernetes service account (namespace/name) of the LiteLLM gateway, the only workload that may call Vertex AI (GC-26)."
+  type        = string
+  default     = "llm-gateway/litellm"
+}
 
 locals {
   pool_name = "projects/${var.project_number}/locations/global/workloadIdentityPools/github"
@@ -235,6 +240,54 @@ resource "google_storage_bucket_iam_member" "user_files" {
   member = google_service_account.user.member
 }
 
+# --- (f) LLM gateway -> Vertex AI (GC-26) ---------------------------------------
+# Only the LiteLLM pod holds this identity; the apps get a gateway key, never
+# Google credentials. No JSON keys anywhere.
+
+# Narrower than roles/aiplatform.user (which can also create endpoints,
+# datasets and jobs): calling models is all the gateway needs.
+resource "google_project_iam_custom_role" "llm_predict" {
+  role_id     = "${replace(var.prefix, "-", "_")}_llm_predict"
+  title       = "LLM gateway: call Vertex AI models"
+  description = "generateContent, countTokens and embeddings on Vertex AI models (GC-26)."
+  permissions = ["aiplatform.endpoints.predict"]
+}
+
+resource "google_service_account" "llm_gateway" {
+  account_id   = "${var.prefix}-llm-gateway"
+  display_name = "LLM gateway (${var.llm_gateway_principal})"
+}
+
+resource "google_service_account_iam_member" "llm_gateway_wi" {
+  service_account_id = google_service_account.llm_gateway.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "serviceAccount:${var.workload_pool}[${var.llm_gateway_principal}]"
+}
+
+resource "google_project_iam_member" "llm_gateway_predict" {
+  project = var.project_id
+  role    = google_project_iam_custom_role.llm_predict.id
+  member  = google_service_account.llm_gateway.member
+}
+
+# Data Access audit logs: who called which model and when (no prompt text).
+resource "google_project_iam_audit_config" "aiplatform" {
+  count = var.manage_shared ? 1 : 0
+
+  project = var.project_id
+  service = "aiplatform.googleapis.com"
+
+  audit_log_config {
+    log_type = "ADMIN_READ"
+  }
+  audit_log_config {
+    log_type = "DATA_READ"
+  }
+  audit_log_config {
+    log_type = "DATA_WRITE"
+  }
+}
+
 output "github_wif_provider" {
   value = var.manage_shared ? google_iam_workload_identity_pool_provider.github[0].name : ""
 }
@@ -243,3 +296,4 @@ output "plan_service_account" {
 }
 output "app_service_account" { value = google_service_account.app.email }
 output "user_service_account" { value = google_service_account.user.email }
+output "llm_gateway_service_account" { value = google_service_account.llm_gateway.email }
