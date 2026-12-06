@@ -3,6 +3,7 @@ locals {
 
   # Only the APIs this project needs.
   services = [
+    "aiplatform.googleapis.com", # GC-26: Gemini on Vertex AI behind the LLM gateway
     "apikeys.googleapis.com",
     "artifactregistry.googleapis.com",
     "bigquery.googleapis.com",

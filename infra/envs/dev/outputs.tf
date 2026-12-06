@@ -13,6 +13,7 @@ output "psa_cidr" { value = module.network.psa_cidr }
 output "app_service_account" { value = module.iam.app_service_account }
 output "backup_bucket" { value = module.backups.name }
 output "user_service_account" { value = module.iam.user_service_account }
+output "llm_gateway_service_account" { value = module.iam.llm_gateway_service_account }
 output "user_files_bucket" { value = module.user_files.name }
 output "user_database" { value = module.user_db.database }
 output "secret_prefix" { value = local.secret_prefix }
