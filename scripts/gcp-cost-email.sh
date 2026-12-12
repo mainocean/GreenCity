@@ -31,13 +31,16 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 # Same table, partition filter and byte cap as scripts/gcp-inventory.sh.
-# bq prints its errors to stdout, so on failure the whole output becomes the
-# one-line error on stderr; on success the CSV header is dropped.
+# bq prints its errors to stdout, so on failure stdout and stderr together
+# become the one-line error on stderr; on success the CSV header is dropped.
+# stderr is kept out of the CSV: on the runner bq's Python prints a
+# RequestsDependencyWarning there, and once merged it was parsed as the first
+# row, putting "warnings.warn(...)" in place of yesterday's cost.
 bq_csv() {
   local out
   if ! out="$(bq --quiet --headless --format=csv --project_id="$PROJECT" query \
-    --nouse_legacy_sql --maximum_bytes_billed=500000000 "$1" 2>&1)"; then
-    printf '%s\n' "$out" | tr -s '\n' ' ' >&2
+    --nouse_legacy_sql --maximum_bytes_billed=500000000 "$1" 2>"$tmp/bq-stderr")"; then
+    printf '%s\n%s\n' "$out" "$(cat "$tmp/bq-stderr")" | tr -s '\n' ' ' >&2
     return 1
   fi
   printf '%s\n' "$out" | tail -n +2
