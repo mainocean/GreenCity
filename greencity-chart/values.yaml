@@ -15,6 +15,13 @@ image:
 
 replicaCount: 1
 
+# Rolling update budget. The default (surge 1, unavailable 0) never drops below
+# the desired replicas, but needs room for one extra pod. On a node set with no
+# spare CPU (dev) use maxSurge 0 / maxUnavailable 1, else the new pod stays Pending.
+updateStrategy:
+  maxSurge: 1
+  maxUnavailable: 0
+
 autoscaling:
   enabled: false
   minReplicas: 2

@@ -18,6 +18,13 @@
       }
     },
     "replicaCount": { "type": "integer", "minimum": 1 },
+    "updateStrategy": {
+      "type": "object",
+      "properties": {
+        "maxSurge": { "type": "integer", "minimum": 0 },
+        "maxUnavailable": { "type": "integer", "minimum": 0 }
+      }
+    },
     "autoscaling": {
       "type": "object",
       "properties": {

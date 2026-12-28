@@ -7,6 +7,12 @@ image:
 
 replicaCount: 1
 
+# Two Spot nodes have no CPU left for a surge pod: replace in place (a few
+# seconds of downtime on dev) instead of leaving the new pod Pending.
+updateStrategy:
+  maxSurge: 0
+  maxUnavailable: 1
+
 serviceAccount:
   gcpServiceAccount: gc-app@greencity-devsecops.iam.gserviceaccount.com
 

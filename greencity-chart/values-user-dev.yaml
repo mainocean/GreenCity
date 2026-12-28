@@ -12,6 +12,11 @@ image:
 
 replicaCount: 1
 
+# Same reason as values-dev.yaml: no spare CPU on the dev nodes for a surge pod.
+updateStrategy:
+  maxSurge: 0
+  maxUnavailable: 1
+
 containerPort: 8060
 
 probes:
