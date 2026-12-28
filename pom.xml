@@ -52,6 +52,8 @@
         <jsoup.version>1.21.2</jsoup.version>
         <!-- 5.6.4: fixes CVE-2026-71290 (CRITICAL) in 5.5.1 -->
         <apache.http.client.version>5.6.4</apache.http.client.version>
+        <!-- Boot manages httpclient5 (5.5.2) for every module, a plain dependency version does not reach the app.jar -->
+        <httpclient5.version>5.6.4</httpclient5.version>
 
         <!-- server -->
         <jakarta.servlet.api.version>6.1.0</jakarta.servlet.api.version>
