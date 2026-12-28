@@ -20,6 +20,16 @@ vulnerabilities:
       SSE stream corruption with view fragments. Fixed only in 7.0.9, no OSS
       6.2.x fix; the app does not render view fragments over SSE.
       Spring Boot 4 migration is tracked separately (GC-16).
+  - id: CVE-2026-59313
+    purls:
+      - pkg:maven/org.springframework/spring-webmvc@6.2.19
+    expired_at: 2027-01-31
+    statement: >-
+      Stream corruption over Server-Sent Events in Spring MVC. Fixed only in
+      Spring Framework 7.0.9; 6.2.19 is the newest OSS 6.2.x and Spring Boot
+      3.5.16 the newest 3.5.x. The app has no SSE endpoints (no SseEmitter,
+      text/event-stream or ServerSentEvent in the code). Spring Boot 4 migration
+      is tracked separately (GC-16).
   - id: CVE-2026-47892
     purls:
       - pkg:maven/org.springframework/spring-webflux@6.2.19
