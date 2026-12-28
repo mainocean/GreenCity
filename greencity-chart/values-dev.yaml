@@ -2,7 +2,7 @@
 # rewrites image.digest on every successful build of develop.
 image:
   repository: europe-central2-docker.pkg.dev/greencity-devsecops/greencity/app
-  digest: "sha256:3508197b7ada18ba73affebca26784adfd68ef879b5715c35a6cf18c1d7b6d35"
+  digest: "sha256:a1cf567953e29ff30e413106236000091c6bfba2c13661aff584c4218732d9df"
   tag: ""
 
 replicaCount: 1
